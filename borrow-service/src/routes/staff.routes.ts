@@ -505,6 +505,19 @@ router.get('/stats/inventory', requireRole(['admin', 'staff']), async (req, res,
   }
 });
 
+// GET /stats/report?from=&to=
+router.get('/stats/report', requireRole(['admin', 'staff']), async (req, res, next) => {
+  try {
+    const from = typeof req.query.from === 'string' && req.query.from ? new Date(req.query.from) : undefined;
+    const to = typeof req.query.to === 'string' && req.query.to ? new Date(req.query.to) : undefined;
+    const validFrom = from && !Number.isNaN(from.getTime()) ? from : undefined;
+    const validTo = to && !Number.isNaN(to.getTime()) ? to : undefined;
+    res.json(await new BorrowRepository().getReportStats(validFrom, validTo));
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /stats/condition-distribution — copy counts by condition and status
 router.get('/stats/condition-distribution', requireRole(['admin', 'staff']), async (req, res, next) => {
   try {
