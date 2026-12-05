@@ -713,4 +713,156 @@ export class BorrowRepository {
       await qr.release();
     }
   }
+
+  async getReportStats(fromDate?: Date, toDate?: Date): Promise<{
+    period: { from: string; to: string };
+    circulation: {
+      borrows_in_period: number;
+      returns_in_period: number;
+      active_borrows: number;
+      overdue_borrows: number;
+      overdue_rate_pct: number;
+    };
+    inventory_movement: {
+      imports_in_period: number;
+      damaged_count: number;
+      lost_count: number;
+      disposed_count: number;
+      maintenance_count: number;
+    };
+    top_borrowed_books: Array<{ book_id: string; title: string; author: string; borrow_count: number }>;
+    least_borrowed_books: Array<{ book_id: string; title: string; author: string; borrow_count: number }>;
+    patron_borrows: Array<{ patron_id: string; borrow_count: number; overdue_count: number }>;
+  }> {
+    const end = toDate ?? new Date();
+    const start = fromDate ?? new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const now = new Date();
+
+    const [
+      borrowsInPeriod,
+      returnsInPeriod,
+      activeBorrows,
+      overdueBorrows,
+      importsInPeriod,
+      damagedCount,
+      lostCount,
+      disposedCount,
+      maintenanceCount,
+    ] = await Promise.all([
+      this.records
+        .createQueryBuilder('r')
+        .where('r.borrow_at >= :start AND r.borrow_at <= :end', { start, end })
+        .getCount(),
+      this.records
+        .createQueryBuilder('r')
+        .where('r.return_at >= :start AND r.return_at <= :end', { start, end })
+        .getCount(),
+      this.records
+        .createQueryBuilder('r')
+        .where('r.status IN (:...statuses)', { statuses: ['borrowed', 'overdue'] })
+        .getCount(),
+      this.records
+        .createQueryBuilder('r')
+        .where("r.status = 'overdue' OR (r.status = 'borrowed' AND r.due_at < :now)", { now })
+        .getCount(),
+      this.copies
+        .createQueryBuilder('c')
+        .where('c.imported_at >= :start AND c.imported_at <= :end', { start, end })
+        .getCount(),
+      this.copies
+        .createQueryBuilder('c')
+        .where('c.condition IN (:...conds)', { conds: ['minor_damage', 'major_damage'] })
+        .getCount(),
+      this.copies.createQueryBuilder('c').where("c.condition = 'lost'").getCount(),
+      this.copies.createQueryBuilder('c').where("c.status = 'disposed'").getCount(),
+      this.copies.createQueryBuilder('c').where("c.status = 'maintenance'").getCount(),
+    ]);
+
+    const overdueRatePct =
+      activeBorrows > 0 ? Math.round((overdueBorrows / activeBorrows) * 1000) / 10 : 0;
+
+    const topRows: Array<{ book_id: string; title: string; author: string; borrow_count: string }> =
+      await this.records
+        .createQueryBuilder('r')
+        .innerJoin('r.book', 'b')
+        .select('b.id', 'book_id')
+        .addSelect('b.title', 'title')
+        .addSelect('COALESCE(b.author, \'\')', 'author')
+        .addSelect('COUNT(r.id)', 'borrow_count')
+        .where('r.borrow_at >= :start AND r.borrow_at <= :end', { start, end })
+        .groupBy('b.id')
+        .addGroupBy('b.title')
+        .addGroupBy('b.author')
+        .orderBy('borrow_count', 'DESC')
+        .limit(5)
+        .getRawMany();
+
+    const leastRows: Array<{ book_id: string; title: string; author: string; borrow_count: string }> =
+      await this.books
+        .createQueryBuilder('b')
+        .leftJoin('borrow_records', 'r', 'r.book_id = b.id AND r.borrow_at >= :start AND r.borrow_at <= :end', {
+          start,
+          end,
+        })
+        .select('b.id', 'book_id')
+        .addSelect('b.title', 'title')
+        .addSelect('COALESCE(b.author, \'\')', 'author')
+        .addSelect('COUNT(r.id)', 'borrow_count')
+        .groupBy('b.id')
+        .addGroupBy('b.title')
+        .addGroupBy('b.author')
+        .orderBy('borrow_count', 'ASC')
+        .addOrderBy('b.title', 'ASC')
+        .limit(5)
+        .getRawMany();
+
+    const patronRows: Array<{ patron_id: string; borrow_count: string; overdue_count: string }> =
+      await this.records
+        .createQueryBuilder('r')
+        .select('r.patron_id', 'patron_id')
+        .addSelect('COUNT(r.id)', 'borrow_count')
+        .addSelect(
+          "SUM(CASE WHEN r.status = 'overdue' OR (r.status = 'borrowed' AND r.due_at < :now) THEN 1 ELSE 0 END)",
+          'overdue_count',
+        )
+        .setParameter('now', now)
+        .where('r.borrow_at >= :start AND r.borrow_at <= :end', { start, end })
+        .groupBy('r.patron_id')
+        .getRawMany();
+
+    return {
+      period: { from: start.toISOString(), to: end.toISOString() },
+      circulation: {
+        borrows_in_period: borrowsInPeriod,
+        returns_in_period: returnsInPeriod,
+        active_borrows: activeBorrows,
+        overdue_borrows: overdueBorrows,
+        overdue_rate_pct: overdueRatePct,
+      },
+      inventory_movement: {
+        imports_in_period: importsInPeriod,
+        damaged_count: damagedCount,
+        lost_count: lostCount,
+        disposed_count: disposedCount,
+        maintenance_count: maintenanceCount,
+      },
+      top_borrowed_books: topRows.map((x) => ({
+        book_id: x.book_id,
+        title: x.title,
+        author: x.author || 'Chưa rõ',
+        borrow_count: Number(x.borrow_count) || 0,
+      })),
+      least_borrowed_books: leastRows.map((x) => ({
+        book_id: x.book_id,
+        title: x.title,
+        author: x.author || 'Chưa rõ',
+        borrow_count: Number(x.borrow_count) || 0,
+      })),
+      patron_borrows: patronRows.map((x) => ({
+        patron_id: x.patron_id,
+        borrow_count: Number(x.borrow_count) || 0,
+        overdue_count: Number(x.overdue_count) || 0,
+      })),
+    };
+  }
 }
