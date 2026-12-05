@@ -150,16 +150,19 @@ export function createPaymentRouter(service: PaymentService = new PaymentService
 
   /**
    * POST /borrow/payments/:orderCode/simulate
-   * Dev & Demo only: simulate a completed VietQR payment for presentation/testing.
+   * Dev & Demo only: disabled in production unless ALLOW_PAYMENT_SIMULATION=true.
    */
-  router.post('/:orderCode/simulate', async (req, res, next) => {
+  router.post('/:orderCode/simulate', auth, requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
     try {
+      if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PAYMENT_SIMULATION !== 'true') {
+        throw new HttpError(403, 'Chức năng giả lập thanh toán đã bị tắt trên môi trường Production');
+      }
       const { orderCode } = req.params;
       if (!orderCode) {
         throw new HttpError(400, 'Thiếu orderCode');
       }
 
-      const result = await service.simulatePayment(orderCode, (req as any).user?.id || 'demo-tester');
+      const result = await service.simulatePayment(orderCode, req.user?.id || 'demo-tester');
       res.json(result);
     } catch (error) {
       next(error);
