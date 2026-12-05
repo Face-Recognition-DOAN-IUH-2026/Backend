@@ -189,6 +189,7 @@ services:
       PORT: 3001
       DB_HOST: postgres
       DB_NAME: userdb
+      FACE_RECOGNITION_SERVICE_URL: http://face-recognition-api:8000
     deploy:
       resources:
         limits:

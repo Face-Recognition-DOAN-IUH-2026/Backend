@@ -228,6 +228,21 @@ router.post('/patrons/:id/card/activate-auto-fine', async (req, res) => {
   }
 });
 
+router.patch('/users/:id/face-status', async (req, res) => {
+  try {
+    const user = await userRepo.findById(req.params.id);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    const hasFace = Boolean(req.body?.has_face ?? req.body?.hasFace ?? false);
+    await userRepo.update(req.params.id, { hasFace });
+    res.json({ id: req.params.id, hasFace, has_face: hasFace });
+  } catch (error: any) {
+    res.status(error.statusCode || 500).json({ error: error.message || 'Failed to update face status' });
+  }
+});
+
 router.delete('/users/:id', async (req, res) => {
   try {
     res.json(await userService.deleteUser(req.params.id));

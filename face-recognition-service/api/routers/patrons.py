@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import uuid
 from typing import Optional, Annotated
+
+logger = logging.getLogger(__name__)
 
 import httpx
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -174,12 +177,30 @@ async def lookup_patron(
 @router.post("/internal/batch-status")
 async def check_batch_enrollment_status(
     body: BatchEnrollmentStatusRequest,
+    db: AsyncSession = Depends(get_db_session),
 ):
     user_ids = body.user_ids
     statuses: dict[str, bool] = {uid: False for uid in user_ids}
     if not user_ids:
         return {"statuses": statuses}
 
+    enrolled: set[str] = set()
+
+    # 1. Check PostgreSQL patron_faces (authoritative active face records)
+    valid_uuids: list[uuid.UUID] = []
+    for uid in user_ids:
+        try:
+            valid_uuids.append(uuid.UUID(uid))
+        except (ValueError, TypeError):
+            continue
+    if valid_uuids:
+        try:
+            repo = PatronRepository(db)
+            enrolled |= await repo.get_active_face_user_ids(valid_uuids)
+        except Exception as exc:
+            logger.warning("Failed to query patron_faces batch status from Postgres: %s", exc)
+
+    # 2. Also check Milvus vectors (fallback if enrolled only in Milvus)
     try:
         mc = get_milvus_client()
         rows = mc.client.query(
@@ -188,11 +209,12 @@ async def check_batch_enrollment_status(
             output_fields=["user_id"],
             limit=len(user_ids) * 4,
         )
-        enrolled = {r["user_id"] for r in rows}
-        for uid in user_ids:
-            statuses[uid] = uid in enrolled
-    except Exception:
-        pass
+        enrolled |= {str(r["user_id"]) for r in rows if r.get("user_id")}
+    except Exception as exc:
+        logger.warning("Failed to query Milvus batch enrollment status: %s", exc)
+
+    for uid in user_ids:
+        statuses[uid] = uid in enrolled
 
     return {"statuses": statuses}
 
