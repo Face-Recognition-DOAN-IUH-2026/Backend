@@ -43,10 +43,10 @@ describe('ServiceScopes', () => {
     it('should define scopes for ai-service', () => {
       expect(SERVICE_SCOPES['ai-service']).toBeDefined();
       expect(SERVICE_SCOPES['ai-service']).toContain('borrows:read');
-      expect(SERVICE_SCOPES['ai-service']).toContain('borrows:write');
       expect(SERVICE_SCOPES['ai-service']).toContain('users:read');
       expect(SERVICE_SCOPES['ai-service']).toContain('schedules:read');
       expect(SERVICE_SCOPES['ai-service']).toContain('access:read');
+      expect(SERVICE_SCOPES['ai-service']).not.toContain('borrows:write');
     });
 
     it('should return empty array for unknown service', () => {

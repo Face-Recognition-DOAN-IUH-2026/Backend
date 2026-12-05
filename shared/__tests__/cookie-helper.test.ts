@@ -12,15 +12,15 @@ function mockRes(): Response {
 }
 
 describe('setAuthCookie', () => {
-  it('sets httpOnly sameSite=strict cookie with maxAge', () => {
+  it('sets httpOnly sameSite=lax cookie with 15-minute maxAge', () => {
     const res = mockRes();
     setAuthCookie(res, 'test-token');
     expect(res.cookie).toHaveBeenCalledWith('access_token', 'test-token', {
       httpOnly: true,
       secure: false,
-      sameSite: 'strict',
+      sameSite: 'lax',
       path: '/',
-      maxAge: 86400 * 1000,
+      maxAge: 15 * 60 * 1000,
     });
   });
 
@@ -40,12 +40,17 @@ describe('setAuthCookie', () => {
 });
 
 describe('clearAuthCookie', () => {
-  it('clears the access_token cookie', () => {
+  it('clears the access_token and refresh_token cookies', () => {
     const res = mockRes();
     clearAuthCookie(res);
     expect(res.clearCookie).toHaveBeenCalledWith('access_token', {
       httpOnly: true,
-      sameSite: 'strict',
+      sameSite: 'lax',
+      path: '/',
+    });
+    expect(res.clearCookie).toHaveBeenCalledWith('refresh_token', {
+      httpOnly: true,
+      sameSite: 'lax',
       path: '/',
     });
   });
