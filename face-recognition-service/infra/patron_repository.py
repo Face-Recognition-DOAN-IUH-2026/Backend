@@ -62,3 +62,17 @@ class PatronRepository:
         self.db.add(face)
         await self.db.flush()
         return face
+
+    async def get_active_face_user_ids(self, user_ids: list[uuid.UUID]) -> set[str]:
+        """Return string user IDs that have at least one active enrolled face in Postgres."""
+        if not user_ids:
+            return set()
+        result = await self.db.execute(
+            select(PatronFaceModel.patron_id)
+            .where(
+                PatronFaceModel.patron_id.in_(user_ids),
+                PatronFaceModel.is_active == True,
+            )
+            .distinct()
+        )
+        return {str(pid) for pid in result.scalars().all()}
