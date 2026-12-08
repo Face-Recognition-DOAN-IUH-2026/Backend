@@ -128,6 +128,10 @@ router.post(['/slip/confirm', '/staff/slip/confirm'], requireDynamicPermission('
     const overdue = await repo.getOverdueBorrows(body.patron_id);
     if (overdue.length) throw new HttpError(409, 'Độc giả có sách quá hạn. Vui long tra sach truoc khi muon them.');
 
+    if (await repo.hasUnpaidFinesForPatron(body.patron_id)) {
+      throw new HttpError(409, 'Độc giả còn nợ tiền phạt hoặc bồi thường chưa thanh toán. Vui lòng thanh toán trước khi mượn thêm.');
+    }
+
     const activeCount = await repo.countActiveBorrows(body.patron_id);
     const limits = await configService.getBorrowLimits();
     if (activeCount + bookIds.length > limits.maxBorrowBooks) throw new HttpError(409, `Qua gioi han muon sach (toi da ${limits.maxBorrowBooks} cuon)`);
@@ -236,6 +240,10 @@ router.post(['/slip/create', '/staff/slip/create'], requireDynamicPermission('bo
 
     const overdue = await repo.getOverdueBorrows(body.patron_id);
     if (overdue.length) throw new HttpError(409, 'Độc giả có sách quá hạn. Vui long tra sach truoc khi muon them.');
+
+    if (await repo.hasUnpaidFinesForPatron(body.patron_id)) {
+      throw new HttpError(409, 'Độc giả còn nợ tiền phạt hoặc bồi thường chưa thanh toán. Vui lòng thanh toán trước khi mượn thêm.');
+    }
 
     const activeCount = await repo.countActiveBorrows(body.patron_id);
     const limits = await configService.getBorrowLimits();

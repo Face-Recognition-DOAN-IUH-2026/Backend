@@ -814,7 +814,6 @@ describe('ScheduleService', () => {
       const shiftRepo = createMockRepo();
       const zoneRepo = createMockRepo();
       const templateRepo = createMockRepo();
-      const preferenceRepo = createMockRepo();
 
       zoneRepo.find.mockResolvedValue([{ id: 'z1', zoneName: 'Floor 1', isActive: true }]);
       shiftRepo.find.mockResolvedValue([{ id: 'sh1', name: 'Morning', startTime: '08:00', endTime: '12:00', minStaff: 3, maxStaff: 2, isActive: true }]);
@@ -824,8 +823,6 @@ describe('ScheduleService', () => {
       scheduleRepo.findOne.mockResolvedValue(null);
       scheduleRepo.findOneBy.mockResolvedValue(null);
       scheduleRepo.count.mockResolvedValue(0);
-      preferenceRepo.find.mockResolvedValue([]);
-      preferenceRepo.findBy.mockResolvedValue([]);
 
       (AppDataSource.getRepository as jest.Mock).mockImplementation((entity: any) => {
         const name = entity?.name || String(entity);
@@ -833,7 +830,6 @@ describe('ScheduleService', () => {
         if (name === 'StaffShift') return shiftRepo;
         if (name === 'LibraryZone') return zoneRepo;
         if (name === 'StaffScheduleTemplate') return templateRepo;
-        if (name === 'StaffShiftPreference') return preferenceRepo;
         if (!mockRepos[name]) mockRepos[name] = createMockRepo();
         return mockRepos[name];
       });

@@ -11,7 +11,6 @@ jest.mock('../../clients/AmqpClient', () => ({
 jest.mock('../../services/PushNotificationService', () => ({
   pushNotificationService: {
     sendToUser: jest.fn().mockResolvedValue(undefined),
-    sendHazardBroadcast: jest.fn().mockResolvedValue(undefined),
     sendBulk: jest.fn().mockResolvedValue(undefined),
   },
 }));
@@ -60,7 +59,6 @@ describe('NotificationHub failure logging (#23)', () => {
     // re-establish default resolved value cleared by clearAllMocks
     const { pushNotificationService } = require('../../services/PushNotificationService');
     (pushNotificationService.sendToUser as jest.Mock).mockResolvedValue(undefined);
-    (pushNotificationService.sendHazardBroadcast as jest.Mock).mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -107,27 +105,4 @@ describe('NotificationHub failure logging (#23)', () => {
     );
   });
 
-  it('logs when broadcastHazard WS send fails', async () => {
-    const ws = createWsClient();
-    hub.addWsClient('u1', ws);
-
-    await hub.broadcastHazard({ camera_id: 'c1' });
-
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[NotificationHub]'),
-      expect.any(Error)
-    );
-  });
-
-  it('logs when broadcastHazard SSE write fails', async () => {
-    const sse = createSseClient();
-    hub.addSseClient('u1', sse);
-
-    await hub.broadcastHazard({ camera_id: 'c1' });
-
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('[NotificationHub]'),
-      expect.any(Error)
-    );
-  });
 });

@@ -7,7 +7,6 @@ import {
   StaffSchedule,
   StaffScheduleTemplate,
   StaffShift,
-  StaffShiftPreference,
 } from '../entities';
 import { BadRequestError, ConflictError, NotFoundError } from '../errors';
 import { UserServiceClient } from '../clients/UserServiceClient';
@@ -34,7 +33,6 @@ export class AssignmentService {
   private zones: Repository<LibraryZone>;
   private templates: Repository<StaffScheduleTemplate>;
   private attendance: Repository<StaffAttendance>;
-  private preferences: Repository<StaffShiftPreference>;
   private audit: Repository<ScheduleAuditLog>;
   private users: StaffClient;
 
@@ -45,7 +43,6 @@ export class AssignmentService {
     zones: Repository<LibraryZone> = AppDataSource.getRepository(LibraryZone),
     templates: Repository<StaffScheduleTemplate> = AppDataSource.getRepository(StaffScheduleTemplate),
     attendance: Repository<StaffAttendance> = AppDataSource.getRepository(StaffAttendance),
-    preferences: Repository<StaffShiftPreference> = AppDataSource.getRepository(StaffShiftPreference),
     audit: Repository<ScheduleAuditLog> = AppDataSource.getRepository(ScheduleAuditLog),
     users: StaffClient = new UserServiceClient(),
   ) {
@@ -54,7 +51,6 @@ export class AssignmentService {
     this.zones = zones;
     this.templates = templates;
     this.attendance = attendance;
-    this.preferences = preferences;
     this.audit = audit;
     this.users = users;
   }
@@ -492,13 +488,6 @@ export class AssignmentService {
     // Templates with validFrom/validTo date range filtering
     const allTemplates = await this.templates.findBy({ isActive: true });
 
-    let preferences: StaffShiftPreference[] = [];
-    try {
-      preferences = await this.preferences.find({ where: { isActive: true } });
-    } catch {
-      // Table might not exist yet, continue without preferences
-    }
-
     const proposed: Array<{ staffId: string; shiftId: string; zoneId: string; workDate: string; note: string }> = [];
     const skipped: string[] = [];
     const today = localDate(new Date());
@@ -513,14 +502,6 @@ export class AssignmentService {
     for (const s of staff) {
       const count = existingAssignments.filter((a) => a.staffId === s.id).length;
       staffWorkload.set(s.id, count);
-    }
-
-    const preferencesByShiftZone = new Map<string, string[]>();
-    for (const p of preferences) {
-      const key = `${p.shiftId}:${p.zoneId}`;
-      const list = preferencesByShiftZone.get(key) || [];
-      list.push(p.staffId);
-      preferencesByShiftZone.set(key, list);
     }
 
     // Build Maps for O(1) lookups (replaces .find() in inner loops)
@@ -615,15 +596,8 @@ export class AssignmentService {
           const needed = Math.min(neededByMin, neededByMax);
           if (needed <= 0) continue;
 
-          const prefKey = `${shift.id}:${zone.id}`;
-          const prefMatchFirst = preferencesByShiftZone.get(prefKey) || [];
-
-          // Sort per shift/zone: preference for THIS shift+zone first, then workload ascending
+          // Sort per shift/zone by workload ascending
           const sortedStaff = [...staff].sort((a, b) => {
-            const aIsPref = prefMatchFirst.includes(a.id);
-            const bIsPref = prefMatchFirst.includes(b.id);
-            if (aIsPref && !bIsPref) return -1;
-            if (!aIsPref && bIsPref) return 1;
             const aLoad = staffWorkload.get(a.id) || 0;
             const bLoad = staffWorkload.get(b.id) || 0;
             return aLoad - bLoad;
