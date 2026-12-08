@@ -165,6 +165,19 @@ def _get_access_status(patron_id: str) -> dict | None:
     return _call_access_service("GET", f"/internal/access/patrons/{patron_id}/status")
 
 
+def _sync_user_face_status(user_id: str, has_face: bool) -> None:
+    """Đồng bộ trạng thái has_face về user-service sau khi enroll hoặc xóa khuôn mặt."""
+    try:
+        _call_user_service(
+            "PATCH",
+            f"/internal/users/{user_id}/face-status",
+            camera_id="face-sync",
+            json={"has_face": has_face},
+        )
+    except Exception as exc:
+        logger.warning("Failed to sync face-status for %s: %s", user_id, exc)
+
+
 # =============================================================================
 # PG CONNECTION - Create per-call, always close after use
 # =============================================================================
@@ -398,6 +411,7 @@ def enroll_task(
         if object_key:
             _delete_temp_frame(object_key)
 
+        _sync_user_face_status(patron_id, True)
         return {
             "status": "success",
             "patron_id": patron_id,
@@ -459,10 +473,6 @@ def batch_enroll_task(self, user_id: str, object_keys: list[str] | None = None) 
             if not quality.get("valid"):
                 results.append({"angle": angle, "status": "error", "error": quality.get("error")})
                 continue
-            # NOTE (LIB-254): không check liveness khi enroll. Enrollment gắn với
-            # tài khoản đã xác thực, còn cổng ra/vào chạy full anti-spoofing
-            # mỗi lượt nên kẻ gian dùng ảnh vẫn bị chặn ở cổng. Liveness ở đây
-            # chỉ gây false-positive trên selfie thật (bezel/glare veto).
             vec = extract_embedding_placeholder(img)
             vec_arr = np.array(vec, dtype=np.float32)
             vec_sum = float(np.sum(np.abs(vec_arr)))
@@ -505,6 +515,7 @@ def batch_enroll_task(self, user_id: str, object_keys: list[str] | None = None) 
             _rollback_enrolled_angles(patron_id, enrolled_angles)
         result = {"status": "error", "error": f"{len(errors)} angle(s) failed, all rolled back", "results": results}
     else:
+        _sync_user_face_status(patron_id, True)
         result = {"status": "success", "results": results}
     try:
         _publish_face_result(self.request.id, "enroll", "SUCCESS" if not errors else "FAILURE", result)
@@ -853,6 +864,7 @@ def process_image_task(
         if object_key:
             _delete_temp_frame(object_key)
 
+        _sync_user_face_status(patron_id, True)
         return {"status": "success", "process_type": process_type, "result": result}
 
     except Exception as exc:
@@ -890,6 +902,7 @@ def delete_user_task(self, user_id: str) -> dict:
         except Exception as pg_err:
             logger.warning("Failed to delete patron_faces PG rows for %s: %s", user_id, pg_err)
 
+        _sync_user_face_status(user_id, False)
         return {"status": "success", "user_id": user_id}
     except Exception as exc:
         logger.exception("Delete failed for %s", user_id)
@@ -934,6 +947,7 @@ def enroll_face(self, patron_id: str, object_key: str, angle: str = "frontal") -
         finally:
             _close_pg_connection(conn)
         _delete_temp_frame(object_key)
+        _sync_user_face_status(patron_id, True)
         return {"status": "success", "patron_id": patron_id, "angle": angle, "quality_score": face_result.get("score")}
     except Exception as exc:
         # Do NOT delete temp frame on retry; retry still needs the same MinIO key.

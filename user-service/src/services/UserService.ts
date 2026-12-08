@@ -40,6 +40,12 @@ export class UserService {
         batchMap = {};
       }
     }
+    const toBackfill = users.filter((u) => !u.hasFace && batchMap[u.id]).map((u) => u.id);
+    if (toBackfill.length > 0) {
+      void Promise.allSettled(
+        toBackfill.map((id) => this.userRepo.update(id, { hasFace: true }))
+      );
+    }
     const result: UserPublicDto[] = users.map((user) => {
       const hasFace = Boolean(user.hasFace || batchMap[user.id]);
       return this.toPublic(user, hasFace);
