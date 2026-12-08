@@ -20,8 +20,6 @@ router.get('/me', auth, (req, res) => userController.getMe(req, res));
 
 router.get('/:id', auth, (req, res) => userController.getById(req, res));
 
-router.put('/:id/access-status', auth, requireDynamicPermission('settings', 'update'), (req, res) => userController.updateAccessStatus(req, res));
-
 router.put('/:id', auth, requireDynamicPermission('settings', 'update'), (req, res) => userController.adminUpdateUser(req, res));
 
 router.put('/:id/restore', auth, requireDynamicPermission('settings', 'update'), (req, res) => userController.restore(req, res));
