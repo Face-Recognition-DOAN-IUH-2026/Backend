@@ -377,6 +377,8 @@ export class PatronService {
       membershipExpiry: patron.membershipExpiry,
       membership_expiry: patron.membershipExpiry,
       status: patron.status,
+      suspendedReason: patron.suspendedReason ?? null,
+      suspended_reason: patron.suspendedReason ?? null,
       currentStatus: patron.currentStatus,
       current_status: patron.currentStatus,
       createdAt: patron.createdAt,
