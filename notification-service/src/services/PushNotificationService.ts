@@ -138,6 +138,36 @@ export class PushNotificationService {
         const role = userRoles[t.userId] || 'patron';
         const isStaff = role === 'admin' || role === 'staff';
 
+        if (isStaff) {
+          messages.push({
+            to: t.token,
+            title: `🚨 [PCCC] PHÁT HIỆN ${hazardData.hazard_type === 'smoke' ? 'KHÓI' : 'LỬA'} - ${locationStr.toUpperCase()}`,
+            body: `Camera ${hazardData.camera_id || 'PCCC'} phát hiện ${hazardText} tại ${locationStr} (Độ tin cậy: ${confPercent}%). Lực lượng PCCC lập tức kiểm tra hiện trường!`,
+            data: {
+              type: 'hazard_fire',
+              roleTarget: 'staff',
+              ...hazardData,
+            },
+            priority: 'high',
+            sound: 'default',
+            channelId: 'emergency',
+          });
+        } else {
+          messages.push({
+            to: t.token,
+            title: `🚨 CẢNH BÁO KHẨN CẤP: NGUY CƠ CHÁY TẠI ${locationStr.toUpperCase()}`,
+            body: `Hệ thống phát hiện ${hazardText} tại ${locationStr}. Độc giả vui lòng giữ bình tĩnh, di chuyển theo lối thoát hiểm gần nhất, TUYỆT ĐỐI KHÔNG dùng thang máy!`,
+            data: {
+              type: 'hazard_fire',
+              roleTarget: 'patron',
+              ...hazardData,
+            },
+            priority: 'high',
+            sound: 'default',
+            channelId: 'emergency',
+          });
+        }
+
       }
 
       const chunks = this.expo.chunkPushNotifications(messages);
