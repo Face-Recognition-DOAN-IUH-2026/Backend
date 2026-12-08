@@ -185,7 +185,6 @@ async def lookup_patron(
     return result
 
 
-@router.post("/batch-enrollment-status")
 @router.post("/internal/batch-status")
 async def check_batch_enrollment_status(
     body: BatchEnrollmentStatusRequest,
@@ -321,14 +320,3 @@ async def enroll_patron_face_batch(
 
     task = batch_enroll_task.delay(str(patron_id), keys)
     return {"success": True, "message": "Face enrolled successfully (4 angles)", "patron_id": str(patron_id), "job_id": task.id}
-
-
-@router.post("/{patron_id}/enroll-face", status_code=410)
-async def enroll_patron_face_legacy(
-    patron_id: uuid.UUID,
-):
-    """Endpoint cũ đã ngưng hỗ trợ (HTTP 410); chuyển sang dùng /enroll-batch."""
-    raise HTTPException(
-        status_code=410,
-        detail="Single-image enrollment is deprecated. Use /enroll-batch with 4 angles (frontal, right, left, down).",
-    )
