@@ -53,6 +53,33 @@ export class UserService {
     return { users: result, total };
   }
 
+  /** Đồng bộ ngược trạng thái has_face cho toàn bộ user đang false trong DB khi khởi động. */
+  async syncMissingFaceStatuses(batchSize = 200): Promise<number> {
+    let skip = 0;
+    let updatedCount = 0;
+    while (true) {
+      const [users, total] = await this.userRepo.findAll(skip, batchSize);
+      if (users.length === 0) break;
+      const missingIds = users.filter((u) => !u.hasFace).map((u) => u.id);
+      if (missingIds.length > 0) {
+        const batchMap = await faceServiceClient.checkEnrollmentBatch(missingIds);
+        const toBackfill = missingIds.filter((id) => batchMap[id]);
+        if (toBackfill.length > 0) {
+          await Promise.allSettled(
+            toBackfill.map((id) => this.userRepo.update(id, { hasFace: true }))
+          );
+          updatedCount += toBackfill.length;
+        }
+      }
+      skip += users.length;
+      if (skip >= total) break;
+    }
+    if (updatedCount > 0) {
+      console.log(`[UserService] Backfilled has_face=true for ${updatedCount} user(s)`);
+    }
+    return updatedCount;
+  }
+
   /** Lấy thông tin user by id (UserService). */
   async getUserById(id: string): Promise<any> {
     const user = await this.userRepo.findById(id);

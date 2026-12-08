@@ -35,6 +35,14 @@ async function start() {
     const { startAmqpSubscriber } = require('./subscribers/AmqpSubscriber');
     startAmqpSubscriber().catch((e: any) => console.error('[AMQP] Subscriber error:', e.message));
 
+    const { userService } = require('./services');
+    const syncTimer = setTimeout(() => {
+      userService.syncMissingFaceStatuses().catch((e: any) =>
+        console.warn('[UserService] Startup face-status sync skipped:', e?.message || e)
+      );
+    }, 10_000);
+    syncTimer.unref?.();
+
     const server = app.listen(config.port, () => {
       console.log(`User service running on port ${config.port}`);
       console.log(`Environment: ${config.nodeEnv}`);
