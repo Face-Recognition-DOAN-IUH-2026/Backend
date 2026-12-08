@@ -22,6 +22,7 @@ export class ZoneService {
   private templates: Repository<StaffScheduleTemplate>;
   private audit: Repository<ScheduleAuditLog>;
 
+  /** Khởi tạo instance ZoneService. */
   constructor(
     zones: Repository<LibraryZone> = AppDataSource.getRepository(LibraryZone),
     schedules: Repository<StaffSchedule> = AppDataSource.getRepository(StaffSchedule),
@@ -34,6 +35,7 @@ export class ZoneService {
     this.audit = audit;
   }
 
+  /** Tạo mới zone (ZoneService). */
   async createZone(actorId: string, body: Partial<LibraryZone>) {
     const zone = await this.zones.save(this.zones.create(body));
     await RedisCacheService.del('schedule:zones:list');
@@ -41,6 +43,7 @@ export class ZoneService {
     return zone;
   }
 
+  /** Liệt kê danh sách zones (ZoneService). */
   async listZones() {
     const cached = await RedisCacheService.get<LibraryZone[]>('schedule:zones:list');
     if (cached) return cached;
@@ -49,6 +52,7 @@ export class ZoneService {
     return zones;
   }
 
+  /** Cập nhật zone (ZoneService). */
   async updateZone(actorId: string, id: string, body: Partial<LibraryZone>) {
     const zone = await this.zones.findOneBy({ id });
     if (!zone) throw new NotFoundError('Zone not found');
@@ -59,6 +63,7 @@ export class ZoneService {
     return saved;
   }
 
+  /** Xóa zone (ZoneService). */
   async deleteZone(actorId: string, id: string) {
     const zone = await this.zones.findOneBy({ id });
     if (!zone) throw new NotFoundError('Zone not found');

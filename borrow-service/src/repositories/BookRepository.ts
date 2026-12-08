@@ -13,6 +13,7 @@ export class BookRepository {
   private books: Repository<Book>;
   private copies: Repository<BookCopy>;
 
+  /** Khởi tạo instance BookRepository. */
   constructor(
     books: Repository<Book> = AppDataSource.getRepository(Book),
     copies: Repository<BookCopy> = AppDataSource.getRepository(BookCopy),
@@ -21,10 +22,12 @@ export class BookRepository {
     this.copies = copies;
   }
 
+  /** Chuẩn hóa code (BookRepository). */
   private normalizeCode(code: string) {
     return code.replace(/[\s-]+/g, '').trim();
   }
 
+  /** Lấy thông tin book by isbn (BookRepository). */
   getBookByIsbn(isbn: string) {
     const cleaned = this.normalizeCode(isbn);
     return this.books.createQueryBuilder('book')
@@ -33,6 +36,7 @@ export class BookRepository {
       .getOne();
   }
 
+  /** Lấy thông tin book by normalized isbn (BookRepository). */
   getBookByNormalizedIsbn(isbn: string) {
     return this.books.createQueryBuilder('book')
       .leftJoinAndSelect('book.copies', 'copy')
@@ -40,10 +44,12 @@ export class BookRepository {
       .getOne();
   }
 
+  /** Lấy thông tin book by id (BookRepository). */
   getBookById(id: string) {
     return this.books.findOne({ where: { id }, relations: { copies: true } });
   }
 
+  /** Liệt kê danh sách books (BookRepository). */
   async listBooks(skip = 0, limit = 20, search?: string) {
     const qb = this.books.createQueryBuilder('book');
     if (search) {
@@ -58,6 +64,7 @@ export class BookRepository {
     return { items, total, stats };
   }
 
+  /** Lấy thông tin stats for books (BookRepository). */
   async getStatsForBooks(bookIds: string[]) {
     if (!bookIds.length) return new Map<string, { total: number; available: number }>();
     const rows = await this.copies.createQueryBuilder('copy')
@@ -72,6 +79,7 @@ export class BookRepository {
     return map;
   }
 
+  /** Tạo mới book (BookRepository). */
   async createBook(
     isbn: string,
     title: string,
@@ -113,6 +121,7 @@ export class BookRepository {
     return this.books.save(book);
   }
 
+  /** Xử lý tác vụ upsert book (BookRepository). */
   async upsertBook(
     isbn: string,
     title: string,
@@ -155,6 +164,7 @@ export class BookRepository {
     return { book: await this.createBook(this.normalizeCode(isbn), title, author, coverUrl, undefined, extra), created: true };
   }
 
+  /** Cập nhật book (BookRepository). */
   async updateBook(bookId: string, fields: Partial<Pick<Book, 'title' | 'subtitle' | 'author' | 'coverUrl' | 'publisher' | 'publishedDate' | 'description' | 'pageCount' | 'categories' | 'averageRating' | 'language' | 'shelfLocation' | 'price'>>): Promise<Book | null> {
     const book = await this.books.findOne({ where: { id: bookId } });
     if (!book) return null;
@@ -162,6 +172,7 @@ export class BookRepository {
     return this.books.save(book);
   }
 
+  /** Lấy thông tin books by isbns (BookRepository). */
   async getBooksByIsbns(isbns: string[]) {
     if (!isbns.length) return new Map<string, Book>();
     const cleaned = isbns.map((isbn) => this.normalizeCode(isbn));
@@ -171,6 +182,7 @@ export class BookRepository {
     return new Map(books.map((book) => [book.isbn, book]));
   }
 
+  /** Xóa book and copies (BookRepository). */
   async deleteBookAndCopies(bookId: string): Promise<void> {
     await this.books.createQueryBuilder()
       .delete()
@@ -180,6 +192,7 @@ export class BookRepository {
     await this.copies.delete({ bookId });
   }
 
+  /** Xử lý tác vụ bulk delete books (BookRepository). */
   async bulkDeleteBooks(bookIds: string[]): Promise<{ deleted: number; errors: string[] }> {
     if (!bookIds.length) return { deleted: 0, errors: [] };
 
@@ -195,6 +208,7 @@ export class BookRepository {
     return { deleted: deletableIds.length, errors };
   }
 
+  /** Xử lý tác vụ bulk update book prices (BookRepository). */
   async bulkUpdateBookPrices(bookIds: string[], price: number) {
     if (!bookIds.length) return { updated: 0 };
     const res = await this.books.createQueryBuilder()

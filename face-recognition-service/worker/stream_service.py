@@ -20,6 +20,7 @@ INITIAL_RETRY_DELAY = 1
 
 class CameraStatus:
     def __init__(self, camera_id: str, url: str):
+        """Khởi tạo đối tượng lưu trạng thái kết nối và thống kê khung hình của camera."""
         self.camera_id = camera_id
         self.url = url
         self.running = False
@@ -33,6 +34,7 @@ class CameraStatus:
 
 class CameraStream:
     def __init__(self, camera_id: str, url: str, on_frame: Callable[[str, np.ndarray], None]):
+        """Khởi tạo luồng đọc camera RTSP/HTTP kèm bộ đếm cooldown và executor."""
         self.camera_id = camera_id
         self.url = url
         self.on_frame = on_frame
@@ -47,6 +49,7 @@ class CameraStream:
         self.status = CameraStatus(camera_id, url)
 
     def start(self):
+        """Bắt đầu luồng nền đọc khung hình từ camera."""
         if self._running:
             return
         self._running = True
@@ -55,6 +58,7 @@ class CameraStream:
         logger.info("Camera %s started", self.camera_id)
 
     def stop(self):
+        """Dừng luồng đọc camera và đóng thread pool."""
         self._running = False
         self._executor.shutdown(wait=False)
         if self._thread:
@@ -65,6 +69,7 @@ class CameraStream:
         logger.info("Camera %s stopped", self.camera_id)
 
     def _run(self):
+        """Vòng lặp đọc khung hình liên tục, tự động kết nối lại theo backoff khi lỗi."""
         retry_delay = INITIAL_RETRY_DELAY
         cap = None
 
@@ -107,6 +112,7 @@ class CameraStream:
             self.status.connected = False
 
     def _run_callback(self, camera_id: str, frame: np.ndarray):
+        """Lưu ảnh chụp gần nhất và gọi callback xử lý frame trên thread riêng."""
         try:
             with self._last_frame_lock:
                 self._last_frame = frame.copy()
@@ -124,6 +130,7 @@ class CameraStream:
                 self.status.last_error = str(e)
 
     def _open_camera_or_wait(self) -> Optional[cv2.VideoCapture]:
+        """Mở luồng VideoCapture với cấu hình buffer nhỏ; chờ backoff nếu thất bại."""
         cap = cv2.VideoCapture(self.url)
         if cap.isOpened():
             # Set properties ONCE on open (not on every frame — causes lag)
@@ -156,6 +163,7 @@ class CameraStream:
         return None
 
     def reconnect(self) -> bool:
+        """Khởi động lại luồng camera thủ công khi người dùng yêu cầu."""
         logger.info("Camera %s manual reconnect triggered", self.camera_id)
         if not self._running:
             logger.warning("Camera %s reconnect called but stream not running", self.camera_id)
@@ -176,6 +184,7 @@ class CameraStream:
         return True
 
     def get_last_frame_jpeg(self) -> Optional[bytes]:
+        """Mã hóa khung hình gần nhất sang JPEG (quality=80) để làm snapshot."""
         with self._last_frame_lock:
             if self._last_frame is None:
                 return None
@@ -188,11 +197,14 @@ class CameraStream:
 
 class StreamService:
     def __init__(self):
+        """Khởi tạo bộ quản lý tập trung nhiều luồng camera."""
         self._cameras: Dict[str, CameraStream] = {}
         self._callbacks: Dict[str, Callable] = {}
 
     def register_camera(self, camera_id: str, url: str):
+        """Đăng ký một camera mới và gắn hàm chuyển tiếp frame tới callback."""
         def on_frame(cid: str, frame: np.ndarray):
+            """Chuyển tiếp khung hình nhận được tới callback đã gán cho camera."""
             cb = self._callbacks.get(cid)
             if cb:
                 cb(cid, frame)
@@ -201,21 +213,26 @@ class StreamService:
         self._cameras[camera_id] = cam
 
     def set_callback(self, camera_id: str, callback: Callable[[str, np.ndarray], None]):
+        """Gán hàm xử lý khung hình cho camera_id tương ứng."""
         self._callbacks[camera_id] = callback
 
     def start_all(self):
+        """Khởi chạy toàn bộ camera đã đăng ký."""
         for cam in self._cameras.values():
             cam.start()
 
     def stop_all(self):
+        """Dừng toàn bộ luồng camera đang chạy."""
         for cam in self._cameras.values():
             cam.stop()
 
     def is_running(self, camera_id: str) -> bool:
+        """Kiểm tra luồng camera có đang hoạt động hay không."""
         cam = self._cameras.get(camera_id)
         return cam is not None and cam._running
 
     def get_status(self, camera_id: str) -> Optional[dict]:
+        """Lấy thông tin trạng thái chi tiết của một camera."""
         cam = self._cameras.get(camera_id)
         if not cam:
             return None
@@ -234,15 +251,18 @@ class StreamService:
             }
 
     def get_all_status(self) -> list[dict]:
+        """Lấy danh sách trạng thái của tất cả camera đã đăng ký."""
         return [self.get_status(cid) for cid in self._cameras if self.get_status(cid)]
 
     def reconnect(self, camera_id: str) -> bool:
+        """Kích hoạt kết nối lại cho camera theo camera_id."""
         cam = self._cameras.get(camera_id)
         if not cam:
             return False
         return cam.reconnect()
 
     def get_last_frame_jpeg(self, camera_id: str) -> Optional[bytes]:
+        """Trả về ảnh snapshot JPEG mới nhất của camera theo camera_id."""
         cam = self._cameras.get(camera_id)
         if not cam:
             return None

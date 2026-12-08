@@ -12,6 +12,7 @@ export class BorrowSlipRepository {
   private slips: Repository<BorrowSlip>;
   private records: Repository<BorrowRecord>;
 
+  /** Khởi tạo instance BorrowSlipRepository. */
   constructor(
     slips: Repository<BorrowSlip> = AppDataSource.getRepository(BorrowSlip),
     records: Repository<BorrowRecord> = AppDataSource.getRepository(BorrowRecord),
@@ -20,10 +21,12 @@ export class BorrowSlipRepository {
     this.records = records;
   }
 
+  /** Lấy thông tin active slip (BorrowSlipRepository). */
   getActiveSlip(slipId: string) {
     return this.slips.findOne({ where: { id: slipId, status: 'active' } });
   }
 
+  /** Đóng kết nối slip if complete (BorrowSlipRepository). */
   async closeSlipIfComplete(slipId: string) {
     const remaining = await this.records.count({ where: { slipId, status: 'borrowed', returnAt: IsNull() } });
     if (remaining === 0) {
@@ -33,10 +36,12 @@ export class BorrowSlipRepository {
     return false;
   }
 
+  /** Lấy thông tin records by slip id (BorrowSlipRepository). */
   getRecordsBySlipId(slipId: string) {
     return this.records.find({ where: { slipId }, relations: { book: true, copy: true }, order: { borrowAt: 'DESC' } });
   }
 
+  /** Lấy thông tin slips by patron (BorrowSlipRepository). */
   getSlipsByPatron(patronId: string, limit = 100) {
     return this.slips.find({ where: { patronId }, order: { createdAt: 'DESC' }, take: limit });
   }

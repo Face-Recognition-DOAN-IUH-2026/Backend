@@ -75,12 +75,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def resolve_celery_result_backend(self) -> "Settings":
+        """Tự động dùng redis_url làm backend kết quả Celery nếu chưa cấu hình riêng."""
         if not self.celery_result_backend and getattr(self, "redis_url", ""):
             self.celery_result_backend = self.redis_url
         return self
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
+        """Kiểm tra độ mạnh và tính hợp lệ của các khóa bí mật khi chạy production."""
         if self.env.strip().lower() not in {"production", "prod"}:
             return self
 

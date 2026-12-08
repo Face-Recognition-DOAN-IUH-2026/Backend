@@ -131,6 +131,7 @@ const errorReportLimiter = rateLimit({
   message: { error: 'Too many error reports', detail: 'Quá nhiều báo lỗi, vui lòng thử lại sau' },
 });
 
+/** Xử lý tác vụ sanitize input (index). */
 export function sanitizeInput(input: string): string {
   if (!input) return '';
   return xss(input, {
@@ -140,6 +141,7 @@ export function sanitizeInput(input: string): string {
   });
 }
 
+/** Xác thực token (index). */
 export function verifyToken(req: express.Request, res: express.Response, next: express.NextFunction) {
   let token: string | null = null;
   const authHeader = req.headers.authorization;
@@ -781,6 +783,7 @@ app.post('/api/jira/issue/:key/comment', verifyToken, express.json(), async (req
 // Resolve the frontend proxy target. Refuses anything that would leave the
 // configured frontend origin: protocol-relative (`//host/x`) and
 // backslash-normalized paths resolve off-origin under `new URL`.
+/** Phân giải frontend target (index). */
 function resolveFrontendTarget(originalUrl: string, frontendUrl: string): URL | null {
   if (!originalUrl || !originalUrl.startsWith('/') || originalUrl.startsWith('//')) return null;
   try {
@@ -846,6 +849,7 @@ app.use(errorHandler);
 const PORT = config.port;
 setupProcessErrorHandlers();
 
+/** Xử lý tác vụ setup server handlers (index). */
 function setupServerHandlers(server: ReturnType<typeof app.listen>) {
   server.setMaxListeners(50);
   server.on('upgrade', (req, socket, head) => {

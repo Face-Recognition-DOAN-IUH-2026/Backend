@@ -14,6 +14,7 @@ export interface RetrievedDocument {
   authority?: DocumentAuthority;
 }
 
+/** Xử lý tác vụ infer authority (retriever). */
 export function inferAuthority(source: string, uploadedAt?: string): DocumentAuthority {
   const normalized = (source || '').toLowerCase();
   if (
@@ -41,6 +42,7 @@ interface CandidateChunk {
   vectorDistance?: number;
 }
 
+/** Xử lý tác vụ dot product (retriever). */
 function dotProduct(a: number[], b: number[]): number {
   const len = Math.min(a.length, b.length);
   let sum = 0;
@@ -50,6 +52,7 @@ function dotProduct(a: number[], b: number[]): number {
   return sum;
 }
 
+/** Xử lý tác vụ score candidate (retriever). */
 function scoreCandidate(
   queryTokens: string[],
   queryFoldedTokens: string[],
@@ -127,6 +130,7 @@ function scoreCandidate(
   return combined;
 }
 
+/** Xử lý tác vụ retrieve (retriever). */
 export async function retrieve(query: string, topK: number = 5, role?: string): Promise<RetrievedDocument[]> {
   const normalizedRole = role || 'patron';
   const isPatron = normalizedRole === 'patron';

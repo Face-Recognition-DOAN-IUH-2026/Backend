@@ -13,28 +13,34 @@ import { BookCopy } from '../entities/BookCopy';
 export class BorrowRecordRepository {
   private records: Repository<BorrowRecord>;
 
+  /** Khởi tạo instance BorrowRecordRepository. */
   constructor(
     records: Repository<BorrowRecord> = AppDataSource.getRepository(BorrowRecord),
   ) {
     this.records = records;
   }
 
+  /** Lấy thông tin active borrow (BorrowRecordRepository). */
   async getActiveBorrow(patronId: string, bookId: string) {
     return this.records.findOne({ where: { patronId, bookId, status: 'borrowed', returnAt: IsNull() }, relations: { book: true, copy: true } });
   }
 
+  /** Lấy thông tin active borrows by patron and book (BorrowRecordRepository). */
   async getActiveBorrowsByPatronAndBook(patronId: string, bookId: string) {
     return this.records.find({ where: { patronId, bookId, status: 'borrowed', returnAt: IsNull() }, relations: { book: true, copy: true }, order: { borrowAt: 'DESC' } });
   }
 
+  /** Lấy thông tin active borrow by copy (BorrowRecordRepository). */
   async getActiveBorrowByCopy(copyId: string) {
     return this.records.findOne({ where: { copyId, status: 'borrowed', returnAt: IsNull() }, relations: { book: true, copy: true } });
   }
 
+  /** Lấy thông tin borrow record by id (BorrowRecordRepository). */
   getBorrowRecordById(id: string) {
     return this.records.findOne({ where: { id }, relations: { book: true, copy: true } });
   }
 
+  /** Tìm kiếm unpaid fines (BorrowRecordRepository). */
   async findUnpaidFines(): Promise<BorrowRecord[]> {
     const records = await this.records.find({
       where: { finePaid: false },
@@ -44,6 +50,7 @@ export class BorrowRecordRepository {
     return records.filter((r) => (Number(r.fineAmount) || 0) + (Number(r.damageFee) || 0) > 0);
   }
 
+  /** Tìm kiếm unpaid fines by patron (BorrowRecordRepository). */
   async findUnpaidFinesByPatron(patronId: string): Promise<BorrowRecord[]> {
     const records = await this.records.find({
       where: { patronId, finePaid: false },
@@ -53,30 +60,36 @@ export class BorrowRecordRepository {
     return records.filter((r) => (Number(r.fineAmount) || 0) + (Number(r.damageFee) || 0) > 0);
   }
 
+  /** Tìm kiếm fine records by ids (BorrowRecordRepository). */
   async findFineRecordsByIds(ids: string[]): Promise<BorrowRecord[]> {
     if (ids.length === 0) return [];
     return this.records.find({ where: { id: In(ids) }, relations: { book: true, copy: true } });
   }
 
+  /** Lưu dữ liệu borrow records (BorrowRecordRepository). */
   async saveBorrowRecords(records: BorrowRecord[]): Promise<BorrowRecord[]> {
     return this.records.save(records);
   }
 
+  /** Kiểm tra sự tồn tại unpaid fines for patron (BorrowRecordRepository). */
   async hasUnpaidFinesForPatron(patronId: string): Promise<boolean> {
     const recs = await this.records.find({ where: { patronId, finePaid: false } });
     return recs.some((r) => (Number(r.fineAmount) || 0) + (Number(r.damageFee) || 0) > 0);
   }
 
+  /** Lấy thông tin all active borrows (BorrowRecordRepository). */
   getAllActiveBorrows() {
     // NOTE: No hard limit here — used by scheduled batch jobs that process all records.
     // Callers should use pagination or stream if the dataset grows large.
     return this.records.find({ where: { status: 'borrowed', returnAt: IsNull() }, relations: { book: true, copy: true }, order: { dueAt: 'ASC', borrowAt: 'DESC' } });
   }
 
+  /** Đếm số lượng active borrows (BorrowRecordRepository). */
   countActiveBorrows(patronId: string) {
     return this.records.count({ where: { patronId, status: 'borrowed', returnAt: IsNull() } });
   }
 
+  /** Lấy thông tin overdue borrows (BorrowRecordRepository). */
   getOverdueBorrows(patronId: string) {
     return this.records.createQueryBuilder('record')
       .where('record.patronId = :patronId', { patronId })
@@ -86,6 +99,7 @@ export class BorrowRecordRepository {
       .getMany();
   }
 
+  /** Lấy thông tin stats (BorrowRecordRepository). */
   async getStats(): Promise<{ total: number; active: number; overdue: number }> {
     const total = await this.records.count();
     const active = await this.records.count({ where: { status: 'borrowed', returnAt: IsNull() } });
@@ -97,6 +111,7 @@ export class BorrowRecordRepository {
     return { total, active, overdue };
   }
 
+  /** Lấy thông tin finance stats (BorrowRecordRepository). */
   async getFinanceStats(months = 6): Promise<{
     collected_total: number;
     by_method: { cash: number; qr: number; qr_code: number };
@@ -213,20 +228,24 @@ export class BorrowRecordRepository {
     };
   }
 
+  /** Lấy thông tin borrows by patron (BorrowRecordRepository). */
   getBorrowsByPatron(patronId: string, status?: string, limit = 200) {
     const where: any = { patronId };
     if (status) where.status = status;
     return this.records.find({ where, relations: { book: true, copy: true }, order: { borrowAt: 'DESC' }, take: limit });
   }
 
+  /** Lấy thông tin active borrows by patron (BorrowRecordRepository). */
   getActiveBorrowsByPatron(patronId: string) {
     return this.records.find({ where: { patronId, status: 'borrowed', returnAt: IsNull() }, relations: { book: true, copy: true }, order: { dueAt: 'ASC', borrowAt: 'DESC' }, take: 50 });
   }
 
+  /** Tìm kiếm records by copy id (BorrowRecordRepository). */
   async findRecordsByCopyId(copyId: string): Promise<BorrowRecord[]> {
     return this.records.find({ where: { copyId } });
   }
 
+  /** Kiểm tra sự tồn tại active borrows (BorrowRecordRepository). */
   async hasActiveBorrows(bookId: string): Promise<boolean> {
     const count = await this.records.createQueryBuilder('record')
       .innerJoin('record.copy', 'copy')
@@ -237,11 +256,13 @@ export class BorrowRecordRepository {
     return count > 0;
   }
 
+  /** Kiểm tra sự tồn tại active borrows for copy (BorrowRecordRepository). */
   async hasActiveBorrowsForCopy(copyId: string): Promise<boolean> {
     const count = await this.records.count({ where: { copyId, status: 'borrowed', returnAt: IsNull() } });
     return count > 0;
   }
 
+  /** Xóa book and copies records (BorrowRecordRepository). */
   async deleteBookAndCopiesRecords(bookId: string) {
     await this.records.createQueryBuilder()
       .delete()
@@ -250,6 +271,7 @@ export class BorrowRecordRepository {
       .execute();
   }
 
+  /** Xử lý tác vụ bulk delete books records (BorrowRecordRepository). */
   async bulkDeleteBooksRecords(bookIds: string[]) {
     await this.records.createQueryBuilder()
       .delete()
@@ -258,6 +280,7 @@ export class BorrowRecordRepository {
       .execute();
   }
 
+  /** Lấy thông tin records by slip id (BorrowRecordRepository). */
   getRecordsBySlipId(slipId: string) {
     return this.records.find({ where: { slipId }, relations: { book: true, copy: true }, order: { borrowAt: 'DESC' } });
   }

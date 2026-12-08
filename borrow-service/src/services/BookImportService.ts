@@ -5,11 +5,13 @@ import { HttpError } from '../../../shared/error-handler';
 import { fetchGoogleBooks } from '../clients/GoogleBooksClient';
 import { Book } from '../entities/Book';
 
+/** Chuẩn hóa row value (BookImportService). */
 function normalizeRowValue(value: unknown) {
   if (value === null || value === undefined) return '';
   return String(value).trim();
 }
 
+/** Chuẩn hóa isbn cell (BookImportService). */
 function normalizeIsbnCell(cell: ExcelJS.Cell) {
   const raw = cell.text || normalizeRowValue(cell.value);
   return raw
@@ -18,6 +20,7 @@ function normalizeIsbnCell(cell: ExcelJS.Cell) {
     .replace(/\.0+$/, '');
 }
 
+/** Chuẩn hóa book code (BookImportService). */
 function normalizeBookCode(value: string) {
   return value
     .trim()
@@ -26,6 +29,7 @@ function normalizeBookCode(value: string) {
     .replace(/\.0+$/, '');
 }
 
+/** Phân tích cú pháp excel rows (BookImportService). */
 async function parseExcelRows(buffer: Buffer) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as any);
@@ -83,10 +87,12 @@ const ImportFilteredRowSchema = z.object({
 export class BookImportService {
   private repo: BorrowRepository;
 
+  /** Khởi tạo instance BookImportService. */
   constructor() {
     this.repo = new BorrowRepository();
   }
 
+  /** Xử lý tác vụ preview import (BookImportService). */
   async previewImport(fileBuffer: Buffer) {
     const rows = (await parseExcelRows(fileBuffer)).slice(0, 100);
     const existing = await this.repo.getBooksByIsbns(rows.map((row) => row.isbn));
@@ -121,6 +127,7 @@ export class BookImportService {
     return { rows: preview, total_rows: preview.length, valid_rows: preview.length, invalid_rows: 0 };
   }
 
+  /** Nhập dữ liệu from excel (BookImportService). */
   async importFromExcel(fileBuffer: Buffer) {
     const rows = await parseExcelRows(fileBuffer);
     const existing = await this.repo.getBooksByIsbns(rows.map((row) => row.isbn));
@@ -184,6 +191,7 @@ export class BookImportService {
     return { success: errors === 0, total_rows: rows.length, imported, skipped, errors, results };
   }
 
+  /** Nhập dữ liệu filtered (BookImportService). */
   async importFiltered(rows: z.infer<typeof ImportFilteredRowSchema>[]) {
     if (!rows.length) throw new HttpError(400, 'Khong co du lieu de import');
     const isbns = rows.map((r) => r.isbn);
@@ -260,6 +268,7 @@ export class BookImportService {
     return { success: errors === 0, total_rows: rows.length, imported, skipped, errors, results };
   }
 
+  /** Nhập dữ liệu by isbn (BookImportService). */
   async importByISBN(items: { isbn: string; quantity: number }[]) {
     if (!items.length) throw new HttpError(400, 'Khong co du lieu de import');
     

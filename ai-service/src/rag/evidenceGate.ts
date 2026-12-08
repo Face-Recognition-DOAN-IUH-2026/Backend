@@ -85,6 +85,7 @@ const LIBRARY_DOMAIN_KEYWORDS = [
   'iuh',
 ];
 
+/** Kiểm tra trạng thái conversational or tool intent (evidenceGate). */
 export function isConversationalOrToolIntent(query: string): boolean {
   const trimmed = query.trim();
   if (!trimmed) return true;
@@ -102,11 +103,13 @@ export function isConversationalOrToolIntent(query: string): boolean {
   return TOOL_INTENT_KEYWORDS.some((kw) => folded.includes(kw));
 }
 
+/** Kiểm tra trạng thái library domain query (evidenceGate). */
 export function isLibraryDomainQuery(query: string): boolean {
   const folded = foldVietnamese(query).toLowerCase();
   return LIBRARY_DOMAIN_KEYWORDS.some((kw) => folded.includes(kw));
 }
 
+/** Tính toán lexical coverage (evidenceGate). */
 function computeLexicalCoverage(query: string, docs: RetrievedDocument[]): number {
   const tokens = tokenizeVietnamese(query, true);
   const queryTokens = tokens.length > 0 ? tokens : tokenizeVietnamese(query, false);
@@ -124,6 +127,7 @@ function computeLexicalCoverage(query: string, docs: RetrievedDocument[]): numbe
   return hits / queryTokens.length;
 }
 
+/** Xây dựng abstain message (evidenceGate). */
 export function buildAbstainMessage(verdict: EvidenceVerdict): string {
   switch (verdict) {
     case 'OUT_OF_SCOPE':

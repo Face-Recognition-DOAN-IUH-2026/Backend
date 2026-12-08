@@ -4,6 +4,7 @@ import { config as envConfig } from '../config';
 import { publishEvent } from '../utils/eventPublisher';
 import type { FineBracket } from '../utils/fineCalculator';
 
+/** Phân tích cú pháp damage map (ConfigService). */
 function parseDamageMap(raw: unknown, fallback: { minor: number; major: number; lost: number }) {
   let parsed: any = raw;
   if (typeof parsed === 'string') {
@@ -52,6 +53,7 @@ let lastBorrowCacheTime = 0;
 let lastFineCacheTime = 0;
 const CACHE_TTL_MS = 60 * 1000; // 1 minute
 
+/** Xử lý tác vụ invalidate config cache (ConfigService). */
 export function invalidateConfigCache() {
   cachedBorrowLimits = null;
   cachedFineConfig = null;
@@ -60,6 +62,7 @@ export function invalidateConfigCache() {
 }
 
 export class ConfigService {
+  /** Lấy thông tin all (ConfigService). */
   async getAll(): Promise<Record<string, SystemConfigEntry[]>> {
     const configs = await repo().find({ order: { category: 'ASC', configKey: 'ASC' } });
     const grouped: Record<string, SystemConfigEntry[]> = {};
@@ -80,6 +83,7 @@ export class ConfigService {
     return grouped;
   }
 
+  /** Lấy thông tin by category (ConfigService). */
   async getByCategory(category: string): Promise<SystemConfigEntry[]> {
     const configs = await repo().find({
       where: { category },
@@ -99,6 +103,7 @@ export class ConfigService {
     }));
   }
 
+  /** Cập nhật category (ConfigService). */
   async updateCategory(
     category: string,
     values: Record<string, any>,
@@ -153,6 +158,7 @@ export class ConfigService {
     }));
   }
 
+  /** Lấy thông tin borrow limits (ConfigService). */
   async getBorrowLimits(): Promise<BorrowLimits> {
     const now = Date.now();
     if (cachedBorrowLimits && now - lastBorrowCacheTime < CACHE_TTL_MS) {
@@ -185,6 +191,7 @@ export class ConfigService {
     }
   }
 
+  /** Lấy thông tin fine config (ConfigService). */
   async getFineConfig(): Promise<FineConfig> {
     const now = Date.now();
     if (cachedFineConfig && now - lastFineCacheTime < CACHE_TTL_MS) {
@@ -230,6 +237,7 @@ export class ConfigService {
     }
   }
 
+  /** Kiểm thử email (ConfigService). */
   async testEmail(config: {
     to: string;
     host: string;
@@ -278,6 +286,7 @@ export interface SystemConfigEntry {
 }
 
 class NotFoundError extends Error {
+  /** Khởi tạo instance NotFoundError. */
   constructor(message: string) {
     super(message);
     this.name = 'NotFoundError';

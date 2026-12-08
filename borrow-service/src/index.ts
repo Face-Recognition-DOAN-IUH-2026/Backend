@@ -48,6 +48,7 @@ app.get('/ready', async (_req, res) => {
 
 app.use(errorHandler);
 
+/** Khởi chạy trong index. */
 async function start() {
   try {
     await AppDataSource.initialize();

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { PaymentService } from '../services/PaymentService';
 
+/** Xử lý tác vụ timing safe equal (sepay.routes). */
 function timingSafeEqual(a: string, b: string): boolean {
   if (!a || !b) return false;
   const bufA = Buffer.from(a.toLowerCase());
@@ -10,6 +11,7 @@ function timingSafeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+/** Xác thực sepay auth (sepay.routes). */
 export function verifySepayAuth(req: any): boolean {
   const expectedSecret = process.env.SEPAY_WEBHOOK_SECRET || process.env.SEPAY_API_KEY;
   if (!expectedSecret) {
@@ -54,6 +56,7 @@ export function verifySepayAuth(req: any): boolean {
   return false;
 }
 
+/** Tạo mới sepay router (sepay.routes). */
 export function createSepayRouter(service: PaymentService = new PaymentService()): Router {
   const router = Router();
 

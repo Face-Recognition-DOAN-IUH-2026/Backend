@@ -25,6 +25,7 @@ const analysisSchema = z.object({
 });
 
 
+/** Xử lý tác vụ throw open router error (OpenRouterClient). */
 async function throwOpenRouterError(res: Response) {
   const detail = (await res.text()).slice(0, 300);
   if (res.status === 401) {
@@ -40,6 +41,7 @@ async function throwOpenRouterError(res: Response) {
 }
 
 export class OpenRouterClient {
+  /** Xử lý tác vụ analyze (OpenRouterClient). */
   async analyze(snapshot: LibraryOperationsSnapshot): Promise<{ result: AiAnalysisResult; usage: any; latencyMs: number }> {
     if (config.ai.mockMode) return this.mockAnalyze(snapshot);
     if (!config.openRouter.apiKey) {
@@ -123,6 +125,7 @@ export class OpenRouterClient {
     return { result: parsed, usage: data.usage || null, latencyMs };
   }
 
+  /** Xử lý hội thoại trong OpenRouterClient. */
   async chat(
     question: string,
     snapshot: LibraryOperationsSnapshot,
@@ -165,6 +168,7 @@ export class OpenRouterClient {
     return { answer: data.choices?.[0]?.message?.content || 'Không có câu trả lời.', model: config.openRouter.model };
   }
 
+  /** Xử lý tác vụ mock analyze (OpenRouterClient). */
   private async mockAnalyze(snapshot: LibraryOperationsSnapshot) {
     const insights: AiAnalysisResult['insights'] = [];
     if (snapshot.active_patrons >= 20) {

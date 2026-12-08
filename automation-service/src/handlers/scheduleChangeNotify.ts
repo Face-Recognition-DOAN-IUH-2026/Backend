@@ -1,6 +1,7 @@
 import { notificationClient, userClient } from '../clients/serviceClients';
 import { AutomationEvent } from '../events/EventBus';
 
+/** Lập lịch change notify (scheduleChangeNotify). */
 export async function scheduleChangeNotify(
   _cfg: Record<string, any>,
   event?: AutomationEvent

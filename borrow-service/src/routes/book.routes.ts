@@ -14,11 +14,13 @@ const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 router.use(auth);
 
+/** Chuẩn hóa row value (book.routes). */
 function normalizeRowValue(value: unknown) {
   if (value === null || value === undefined) return '';
   return String(value).trim();
 }
 
+/** Chuẩn hóa isbn cell (book.routes). */
 function normalizeIsbnCell(cell: ExcelJS.Cell) {
   const raw = cell.text || normalizeRowValue(cell.value);
   return raw
@@ -44,6 +46,7 @@ export interface ParsedBookRow {
   line: number;
 }
 
+/** Phân tích cú pháp excel rows (book.routes). */
 function parseExcelRows(buffer: Buffer): Promise<ParsedBookRow[]> {
   return new Promise(async (resolve, reject) => {
     try {

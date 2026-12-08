@@ -36,6 +36,7 @@ USER_SERVICE = settings.user_service_url
 
 
 def _internal_headers() -> dict[str, str]:
+    """Tạo header JWT nội bộ để gọi API sang user-service."""
     return get_auth_headers(
         service_name="face-recognition-service",
         scopes=["patrons:read"],
@@ -52,6 +53,7 @@ logger = logging.getLogger(__name__)
 
 
 def _get_milvus_client() -> _MilvusClient:
+    """Khởi tạo client kết nối Milvus cho collection khuôn mặt 512 chiều."""
     return _MilvusClient(
         host=settings.milvus_host,
         port=settings.milvus_port,
@@ -61,12 +63,14 @@ def _get_milvus_client() -> _MilvusClient:
 
 
 async def _store_temp_frame(raw: bytes) -> str:
+    """Lưu tạm khung hình vào MinIO và cache vào Redis (TTL 120s)."""
     object_key = await run_in_threadpool(_upload_temp_frame, raw, str(_uuid.uuid4()))
     _redis_client.setex(f"temp_frame:{object_key}", 120, raw)
     return object_key
 
 
 async def _proxy_lookup_user(student_code: Optional[str] = None, card_number: Optional[str] = None) -> dict | None:
+    """Tra cứu độc giả từ user-service theo mã sinh viên hoặc mã thẻ."""
     params = {}
     if student_code:
         params["student_code"] = student_code
@@ -81,6 +85,7 @@ async def _proxy_lookup_user(student_code: Optional[str] = None, card_number: Op
 
 
 async def _proxy_get_user(user_id: str) -> dict:
+    """Lấy thông tin chi tiết một độc giả từ user-service theo user_id."""
     client = get_http_client()
     resp = await client.get(f"{USER_SERVICE}/internal/patrons/{user_id}", headers=_internal_headers())
     if resp.status_code >= 400:
@@ -89,6 +94,7 @@ async def _proxy_get_user(user_id: str) -> dict:
 
 
 async def _proxy_create_user(body: dict) -> dict:
+    """Tạo hồ sơ độc giả mới bên user-service qua internal API."""
     client = get_http_client()
     resp = await client.post(f"{USER_SERVICE}/internal/patrons", json=body, headers=_internal_headers())
     if resp.status_code >= 400:
@@ -98,11 +104,13 @@ async def _proxy_create_user(body: dict) -> dict:
 
 
 async def _proxy_delete_user(user_id: str) -> None:
+    """Xóa độc giả bên user-service (dùng rollback khi enroll thất bại)."""
     client = get_http_client()
     await client.delete(f"{USER_SERVICE}/internal/patrons/{user_id}", headers=_internal_headers())
 
 
 async def _patron_to_public(user: dict, repo: PatronRepository) -> PatronPublic:
+    """Chuyển dữ liệu user-service sang schema PatronPublic kèm cờ has_face."""
     user_id = _uuid.UUID(str(user["id"]))
     face = await repo.get_active_face(user_id)
     return PatronPublic(
@@ -125,6 +133,7 @@ async def _patron_to_public(user: dict, repo: PatronRepository) -> PatronPublic:
 
 
 def _is_expired(user: dict) -> bool:
+    """Kiểm tra thẻ độc giả đã quá hạn sử dụng hay chưa."""
     expiry_raw = user.get("membershipExpiry") or user.get("membership_expiry")
     return bool(expiry_raw and str(expiry_raw)[:10] < str(date.today()))
 
@@ -135,6 +144,7 @@ async def kiosk_lookup(
     card_number: Optional[str] = None,
     db: AsyncSession = Depends(get_db_session),
 ):
+    """Tra cứu nhanh độc giả tại Kiosk kèm trạng thái khuôn mặt và hạn thẻ."""
     repo = PatronRepository(db)
     user = await _proxy_lookup_user(student_code=student_code, card_number=card_number)
     if not user:
@@ -152,6 +162,7 @@ MAX_CHALLENGE_FRAME_BYTES = 5 * 1024 * 1024
 
 
 def _validate_challenge_frame(raw: bytes) -> None:
+    """Kiểm tra dung lượng (<=5MB) và định dạng JPEG/PNG của khung hình challenge."""
     if not raw or len(raw) > MAX_CHALLENGE_FRAME_BYTES:
         raise ValueError("Invalid frame size")
     if not (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n"):
@@ -269,6 +280,7 @@ async def kiosk_enroll(
     angle: str = Form("frontal"),
     db: AsyncSession = Depends(get_db_session),
 ):
+    """Tạo mới độc giả tại Kiosk và gửi tác vụ đăng ký 1 góc khuôn mặt."""
     repo = PatronRepository(db)
     if await _proxy_lookup_user(student_code=student_code):
         raise HTTPException(409, "Student code already exists")
@@ -302,6 +314,7 @@ async def kiosk_enter(
     student_code: str = Form(...),
     db: AsyncSession = Depends(get_db_session),
 ):
+    """Kiểm tra hạn thẻ và gửi tác vụ xác thực khuôn mặt 1:1 tại cổng Kiosk."""
     repo = PatronRepository(db)
     user = await _proxy_lookup_user(student_code=student_code)
     if not user:
@@ -342,6 +355,7 @@ async def kiosk_batch_enroll(
     issue_date: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db_session),
 ):
+    """Đăng ký đồng bộ độc giả kèm đủ 4 góc khuôn mặt; rollback nếu có góc lỗi."""
     repo = PatronRepository(db)
     if await _proxy_lookup_user(student_code=student_code):
         raise HTTPException(409, "Student code already exists")
@@ -397,6 +411,7 @@ async def kiosk_enroll_face(
     image: UploadFile,
     angle: str = Form("frontal"),
 ):
+    """Đăng ký bổ sung một góc khuôn mặt cho độc giả đã tồn tại."""
     await _proxy_get_user(str(patron_id))
     raw = await image.read()
     validate_image_upload(raw)

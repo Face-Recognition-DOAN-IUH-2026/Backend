@@ -45,6 +45,7 @@ export function tokenizeVietnamese(text: string, filterStopWords: boolean = true
   return tokens;
 }
 
+/** Xử lý tác vụ fnv1a hash (embedding). */
 function fnv1aHash(str: string, seed: number): number {
   let hash = (2166136261 ^ seed) >>> 0;
   for (let i = 0; i < str.length; i++) {
@@ -54,6 +55,7 @@ function fnv1aHash(str: string, seed: number): number {
   return hash;
 }
 
+/** Thêm mới weighted feature (embedding). */
 function addWeightedFeature(vec: number[], feature: string, weight: number): void {
   // Project each feature across 4 deterministic bins with signed +/- weights (CountSketch)
   for (let probe = 0; probe < 4; probe++) {
@@ -64,6 +66,7 @@ function addWeightedFeature(vec: number[], feature: string, weight: number): voi
   }
 }
 
+/** Xử lý tác vụ text to embedding (embedding). */
 export function textToEmbedding(text: string): number[] {
   const embedding = new Array<number>(DIMENSION).fill(0);
   const tokens = tokenizeVietnamese(text, true);
@@ -98,6 +101,7 @@ export function textToEmbedding(text: string): number[] {
 }
 
 export class HashEmbeddingFunction implements IEmbeddingFunction {
+  /** Sinh dữ liệu trong HashEmbeddingFunction. */
   async generate(texts: string[]): Promise<number[][]> {
     return texts.map(text => textToEmbedding(text));
   }

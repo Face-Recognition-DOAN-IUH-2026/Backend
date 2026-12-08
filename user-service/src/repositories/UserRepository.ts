@@ -30,8 +30,10 @@ export const USER_SELECT_COLUMNS = [
 ];
 
 export class UserRepository {
+  /** Khởi tạo instance UserRepository. */
   constructor(protected repo: Repository<User>) {}
 
+  /** Tìm kiếm by id (UserRepository). */
   async findById(id: string): Promise<User | null> {
     return this.repo
       .createQueryBuilder('user')
@@ -40,6 +42,7 @@ export class UserRepository {
       .getOne();
   }
 
+  /** Tìm kiếm by email (UserRepository). */
   async findByEmail(email: string): Promise<User | null> {
     return this.repo
       .createQueryBuilder('user')
@@ -48,6 +51,7 @@ export class UserRepository {
       .getOne();
   }
 
+  /** Tìm kiếm by ids (UserRepository). */
   async findByIds(ids: string[]): Promise<User[]> {
     if (ids.length === 0) return [];
     return this.repo
@@ -57,6 +61,7 @@ export class UserRepository {
       .getMany();
   }
 
+  /** Tìm kiếm by student code (UserRepository). */
   async findByStudentCode(code: string): Promise<User | null> {
     return this.repo
       .createQueryBuilder('user')
@@ -65,6 +70,7 @@ export class UserRepository {
       .getOne();
   }
 
+  /** Tìm kiếm by card number (UserRepository). */
   async findByCardNumber(card: string): Promise<User | null> {
     return this.repo
       .createQueryBuilder('user')
@@ -73,6 +79,7 @@ export class UserRepository {
       .getOne();
   }
 
+  /** Tìm kiếm all (UserRepository). */
   async findAll(skip = 0, limit = 200): Promise<[User[], number]> {
     return this.repo
       .createQueryBuilder('user')
@@ -83,6 +90,7 @@ export class UserRepository {
       .getManyAndCount();
   }
 
+  /** Tìm kiếm staff (UserRepository). */
   async findStaff(ids?: string[]): Promise<User[]> {
     const qb = this.repo
       .createQueryBuilder('user')
@@ -100,17 +108,20 @@ export class UserRepository {
       .getMany();
   }
 
+  /** Tạo mới trong UserRepository. */
   async create(data: Partial<User>): Promise<User> {
     const user = this.repo.create(data);
     return this.repo.save(user);
   }
 
+  /** Cập nhật trong UserRepository. */
   async update(id: string, data: Partial<User>): Promise<User | null> {
     const result = await this.repo.update(id, data);
     if (result.affected === 0) return null;
     return this.findById(id);
   }
 
+  /** Xóa trong UserRepository. */
   async delete(id: string): Promise<boolean> {
     const result = await this.repo.delete(id);
     return (result.affected ?? 0) > 0;

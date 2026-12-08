@@ -13,6 +13,7 @@ const REDIS_CUSTOM_ROLES_KEY = 'rbac:custom_roles';
 const SYSTEM_ROLES = new Set(['admin', 'staff', 'patron', 'user']);
 const CORE_MATRIX_ROLES = ['admin', 'staff', 'patron'];
 
+/** Xử lý tác vụ default resource crud (PermissionService). */
 function defaultResourceCrud(readOnly = false) {
   return {
     create: false,
@@ -27,6 +28,7 @@ function defaultResourceCrud(readOnly = false) {
 export class PermissionService {
   private tablesEnsured = false;
 
+  /** Lấy thông tin data source (PermissionService). */
   private getDataSource(): { isInitialized?: boolean; query: (sql: string, params?: any[]) => Promise<any> } | null {
     try {
       const mod = require('../data-source');
@@ -36,6 +38,7 @@ export class PermissionService {
     }
   }
 
+  /** Kiểm tra trạng thái redis usable (PermissionService). */
   private isRedisUsable(): boolean {
     if (!redis) return false;
     const status = (redis as any).status;
@@ -46,6 +49,7 @@ export class PermissionService {
     return true;
   }
 
+  /** Đảm bảo tables (PermissionService). */
   private async ensureTables(): Promise<boolean> {
     const ds = this.getDataSource();
     if (!ds || !ds.isInitialized) {
@@ -78,6 +82,7 @@ export class PermissionService {
     }
   }
 
+  /** Lấy thông tin custom role keys (PermissionService). */
   async getCustomRoleKeys(): Promise<string[]> {
     const found = new Set<string>();
 
@@ -122,6 +127,7 @@ export class PermissionService {
     return Array.from(found);
   }
 
+  /** Kiểm tra trạng thái valid role (PermissionService). */
   async isValidRole(role: string): Promise<boolean> {
     const normalized = (role || '').trim().toLowerCase();
     if (!normalized) return false;

@@ -45,6 +45,7 @@ const handlers: Record<string, HandlerFn> = {
 export class CronScheduler {
   private scheduledTasks = new Map<string, cron.ScheduledTask>();
 
+  /** Khởi chạy trong CronScheduler. */
   async start() {
     const tasks = await taskRepo().find({ where: { isActive: true } });
 
@@ -59,6 +60,7 @@ export class CronScheduler {
     console.log(`CronScheduler started with ${tasks.length} tasks`);
   }
 
+  /** Lập lịch task (CronScheduler). */
   private scheduleTask(task: AutomationTask) {
     if (!task.cronExpression) return;
 
@@ -75,6 +77,7 @@ export class CronScheduler {
     console.log(`Scheduled task: ${task.name} (${task.cronExpression})`);
   }
 
+  /** Đăng ký event handler (CronScheduler). */
   private registerEventHandler(task: AutomationTask) {
     if (!task.eventType) return;
 
@@ -84,6 +87,7 @@ export class CronScheduler {
     console.log(`Registered event handler: ${task.name} -> ${task.eventType}`);
   }
 
+  /** Thực thi task (CronScheduler). */
   async executeTask(task: AutomationTask, triggerType: 'cron' | 'event' | 'manual', event?: AutomationEvent) {
     const run = runRepo().create({
       taskId: task.id,
@@ -120,6 +124,7 @@ export class CronScheduler {
     await taskRepo().save(task);
   }
 
+  /** Dừng trong CronScheduler. */
   async stop() {
     for (const [id, scheduled] of this.scheduledTasks) {
       scheduled.stop();

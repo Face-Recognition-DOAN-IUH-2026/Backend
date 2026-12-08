@@ -13,6 +13,7 @@ class FaceEmbedding:
 
 
 def l2_normalize(vec: Sequence[float], eps: float = 1e-12) -> list[float]:
+    """Chuẩn hóa L2 vector đặc trưng về độ dài đơn vị để tính cosine similarity."""
     vec_arr = np.array(vec, dtype=np.float32)
     norm = float(np.linalg.norm(vec_arr))
     if norm < eps:

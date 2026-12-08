@@ -20,12 +20,14 @@ import { permissionService } from './PermissionService';
 const notificationCircuit = new CircuitBreaker(5, 60_000);
 
 export class UserService {
+  /** Khởi tạo instance UserService. */
   constructor(
     private userRepo: UserRepository,
     private patronRepo: PatronRepository,
     private redis: RedisService,
   ) {}
 
+  /** Lấy thông tin all users (UserService). */
   async getAllUsers(skip = 0, limit = 200): Promise<{ users: UserPublicDto[]; total: number }> {
     const [users, total] = await this.userRepo.findAll(skip, limit);
     const unknownFaceIds = users.filter((u) => !u.hasFace).map((u) => u.id);
@@ -38,6 +40,12 @@ export class UserService {
         batchMap = {};
       }
     }
+    const toBackfill = users.filter((u) => !u.hasFace && batchMap[u.id]).map((u) => u.id);
+    if (toBackfill.length > 0) {
+      void Promise.allSettled(
+        toBackfill.map((id) => this.userRepo.update(id, { hasFace: true }))
+      );
+    }
     const result: UserPublicDto[] = users.map((user) => {
       const hasFace = Boolean(user.hasFace || batchMap[user.id]);
       return this.toPublic(user, hasFace);
@@ -45,6 +53,7 @@ export class UserService {
     return { users: result, total };
   }
 
+  /** Lấy thông tin user by id (UserService). */
   async getUserById(id: string): Promise<any> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new NotFoundError('User not found');
@@ -60,6 +69,7 @@ export class UserService {
     };
   }
 
+  /** Cập nhật avatar (UserService). */
   async updateAvatar(userId: string, buffer: Buffer, mimeType: string): Promise<string> {
     const user = await this.userRepo.findById(userId);
     if (!user) throw new NotFoundError('User not found');
@@ -70,6 +80,7 @@ export class UserService {
     return avatarUrl;
   }
 
+  /** Xóa avatar (UserService). */
   async deleteAvatar(userId: string): Promise<void> {
     const user = await this.userRepo.findById(userId);
     if (!user) throw new NotFoundError('User not found');
@@ -79,6 +90,7 @@ export class UserService {
     await this.userRepo.update(userId, { avatarUrl: null });
   }
 
+  /** Cập nhật access status (UserService). */
   async updateAccessStatus(
     id: string,
     currentStatus: 'inside' | 'outside',
@@ -103,6 +115,7 @@ export class UserService {
     return this.getUserById(updated!.id);
   }
 
+  /** Xóa user (UserService). */
   async deleteUser(id: string): Promise<{ deleted: boolean; id: string; soft: boolean }> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new NotFoundError('User not found');
@@ -133,6 +146,7 @@ export class UserService {
     }
   }
 
+  /** Xử lý tác vụ restore user (UserService). */
   async restoreUser(id: string): Promise<UserPublicDto> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new NotFoundError('User not found');
@@ -147,6 +161,7 @@ export class UserService {
     return this.getUserById(id);
   }
 
+  /** Xử lý tác vụ admin update user (UserService). */
   async adminUpdateUser(id: string, updates: {
     fullName?: string;
     phone?: string;
@@ -219,6 +234,7 @@ export class UserService {
     return this.getUserById(id);
   }
 
+  /** Cập nhật profile (UserService). */
   async updateProfile(id: string, updates: { fullName?: string; phone?: string; permanentAddress?: string }): Promise<Record<string, any>> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new NotFoundError('User not found');
@@ -235,6 +251,7 @@ export class UserService {
     return this.toPublic(updatedUser!, false);
   }
 
+  /** Kiểm tra tính hợp lệ password strength (UserService). */
   private validatePasswordStrength(password: string): void {
     if (!password || password.length < 8) {
       throw new BadRequestError('Mật khẩu mới phải có tối thiểu 8 ký tự');
@@ -256,6 +273,7 @@ export class UserService {
     }
   }
 
+  /** Xử lý tác vụ request password change otp (UserService). */
   async requestPasswordChangeOtp(id: string, oldPass: string, newPass: string): Promise<void> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new NotFoundError('User not found');
@@ -318,6 +336,7 @@ export class UserService {
     }
   }
 
+  /** Xác thực and change password (UserService). */
   async verifyAndChangePassword(id: string, code: string, newPass?: string): Promise<void> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new NotFoundError('User not found');
@@ -357,6 +376,7 @@ export class UserService {
     this.redis.publishUserUpdated(id, user.email);
   }
 
+  /** Xử lý tác vụ change password (UserService). */
   async changePassword(id: string, oldPass: string, newPass: string, code?: string): Promise<void> {
     if (code) {
       return await this.verifyAndChangePassword(id, code, newPass);
@@ -409,6 +429,7 @@ export class UserService {
     this.redis.publishUserUpdated(id, user.email);
   }
 
+  /** Xử lý tác vụ request email change otp (UserService). */
   async requestEmailChangeOtp(id: string, newEmail: string): Promise<void> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new NotFoundError('User not found');
@@ -454,6 +475,7 @@ export class UserService {
     }
   }
 
+  /** Xác thực and change email (UserService). */
   async verifyAndChangeEmail(id: string, newEmail: string, code: string): Promise<void> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new NotFoundError('User not found');
@@ -475,6 +497,7 @@ export class UserService {
     this.redis.publishUserUpdated(id, normalizedEmail);
   }
 
+  /** Xử lý tác vụ to public (UserService). */
   private toPublic(user: any, hasFace: boolean = false): UserPublicDto {
     return {
       id: user.id,

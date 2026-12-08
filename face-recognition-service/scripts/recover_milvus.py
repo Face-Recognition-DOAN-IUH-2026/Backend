@@ -27,6 +27,7 @@ ENGINE = create_engine(settings.postgres_url)
 
 
 def get_all_patron_faces():
+    """Lấy danh sách patron_id và milvus_id đang hoạt động từ PostgreSQL."""
     with Session(ENGINE) as session:
         rs = session.execute(
             text("SELECT patron_id, milvus_id FROM patron_faces WHERE is_active = true")
@@ -35,15 +36,18 @@ def get_all_patron_faces():
 
 
 def get_milvus_ids(client: MilvusClient) -> set[str]:
+    """Truy vấn tập hợp user_id hiện đang có vector trong Milvus."""
     results = client.client.query(client.collection_name, filter="user_id != \"\"", output_fields=["user_id"], limit=10000)
     return {r["user_id"] for r in results}
 
 
 def get_embedding_from_milvus(client: MilvusClient, user_id: str) -> list[float] | None:
+    """Lấy vector khuôn mặt của một user_id từ Milvus."""
     return client.get_embedding_by_user_id(user_id)
 
 
 def re_enroll_patron(patron_id: str, client: MilvusClient, storage: MinioStorage) -> bool:
+    """Khôi phục lại vector khuôn mặt lên Milvus từ ảnh sao lưu trên MinIO."""
     raw = None
     for prefix in ("patrons", "enrollments"):
         try:
@@ -88,6 +92,7 @@ def re_enroll_patron(patron_id: str, client: MilvusClient, storage: MinioStorage
 
 
 def main():
+    """Điểm chạy CLI đối soát và khôi phục vector Milvus bị thiếu từ MinIO."""
     parser = argparse.ArgumentParser(description="Recover missing Milvus embeddings from MinIO image backups")
     parser.add_argument("--dry-run", action="store_true", help="Only report missing embeddings, do not recover")
     args = parser.parse_args()

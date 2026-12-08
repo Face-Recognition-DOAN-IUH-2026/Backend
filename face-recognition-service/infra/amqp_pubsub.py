@@ -85,6 +85,7 @@ async def _user_event_loop() -> None:
 def _run_async_in_thread(coro_func: Callable, loop: asyncio.AbstractEventLoop) -> None:
     """Run an async coroutine in a new thread with its own event loop."""
     def _thread_target():
+        """Tạo event loop riêng trong thread nền để chạy coroutine."""
         new_loop = asyncio.new_event_loop()
         asyncio.set_event_loop(new_loop)
         try:
@@ -98,10 +99,12 @@ def _run_async_in_thread(coro_func: Callable, loop: asyncio.AbstractEventLoop) -
 
 
 def start_sse_bridge(loop: asyncio.AbstractEventLoop) -> tuple[threading.Thread, Callable]:
+    """Khởi chạy luồng nền lắng nghe RabbitMQ để đẩy sự kiện ra SSE."""
     global _running
     _running = True
 
     def _target():
+        """Vòng lặp event loop riêng của cầu nối AMQP-SSE."""
         new_loop = asyncio.new_event_loop()
         asyncio.set_event_loop(new_loop)
         try:
@@ -117,10 +120,12 @@ def start_sse_bridge(loop: asyncio.AbstractEventLoop) -> tuple[threading.Thread,
 
 
 def start_user_event_listener(loop: asyncio.AbstractEventLoop) -> tuple[threading.Thread, Callable]:
+    """Khởi chạy luồng nền nhận sự kiện USER_DELETED để dọn vector khuôn mặt."""
     global _running
     _running = True
 
     def _target():
+        """Vòng lặp event loop riêng của listener sự kiện người dùng."""
         new_loop = asyncio.new_event_loop()
         asyncio.set_event_loop(new_loop)
         try:
@@ -136,5 +141,6 @@ def start_user_event_listener(loop: asyncio.AbstractEventLoop) -> tuple[threadin
 
 
 def stop_sse_bridge() -> None:
+    """Đặt cờ dừng cho các luồng lắng nghe RabbitMQ nền."""
     global _running
     _running = False

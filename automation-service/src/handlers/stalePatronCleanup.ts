@@ -2,6 +2,7 @@ import { accessClient } from '../clients/serviceClients';
 
 const MAX_INSIDE_HOURS = 24;
 
+/** Xử lý tác vụ stale patron cleanup (stalePatronCleanup). */
 export async function stalePatronCleanup(config: Record<string, any>): Promise<any> {
   const maxHours = config.max_inside_hours || MAX_INSIDE_HOURS;
 

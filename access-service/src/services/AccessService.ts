@@ -28,11 +28,13 @@ const stateRepo = () => AppDataSource.getRepository(PatronAccessState);
 const dailyRepo = () => AppDataSource.getRepository(AccessRecognitionDaily);
 const users = new UserServiceClient();
 
+/** Xử lý tác vụ to iso (AccessService). */
 function toIso(value: Date | string | undefined | null) {
   if (!value) return new Date().toISOString();
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
+/** Chuẩn hóa status (AccessService). */
 function normalizeStatus(status: unknown): AccessStatus {
   if (status === 'success') return 'granted';
   if (status === 'unknown') return 'no_match';
@@ -40,10 +42,12 @@ function normalizeStatus(status: unknown): AccessStatus {
   return 'error';
 }
 
+/** Xử lý tác vụ public status (AccessService). */
 function publicStatus(log: AccessLog) {
   return log.status === 'success' ? 'granted' : log.status;
 }
 
+/** Xử lý tác vụ enrich logs (AccessService). */
 async function enrichLogs(logs: AccessLog[]) {
   const userMap = await users.getUsers(logs.map((log) => log.patronId || '').filter(Boolean));
   return logs.map((log) => {
@@ -80,6 +84,7 @@ async function enrichLogs(logs: AccessLog[]) {
 }
 
 export class AccessService {
+  /** Ghi nhận recognition event (AccessService). */
   async recordRecognitionEvent(input: any): Promise<AccessRealtimeEvent> {
     const parsedInput = RecognitionEventInputSchema.parse(input || {});
     const status = normalizeStatus(parsedInput.status);
@@ -155,6 +160,7 @@ export class AccessService {
     return realtimeEvent;
   }
 
+  /** Xử lý tác vụ safe increment counter (AccessService). */
   private async safeIncrementCounter(cameraId: string, status: 'spoof' | 'no_match'): Promise<void> {
     try {
       await incrementAccessCounter({ cameraId, status });
@@ -163,6 +169,7 @@ export class AccessService {
     }
   }
 
+  /** Lấy thông tin recent (AccessService). */
   async getRecent(limit = 20) {
     const logs = await logRepo().find({
       where: { cameraId: In([...ACTIVE_CAMERA_IDS]) },
@@ -172,6 +179,7 @@ export class AccessService {
     return enrichLogs(logs);
   }
 
+  /** Lấy thông tin logs (AccessService). */
   async getLogs(query: { patronId?: string; dateFrom?: string; dateTo?: string; limit?: number }) {
     const where: any = { cameraId: In([...ACTIVE_CAMERA_IDS]) };
     if (query.patronId) {
@@ -190,6 +198,7 @@ export class AccessService {
     return enrichLogs(logs);
   }
 
+  /** Lấy thông tin active (AccessService). */
   async getActive() {
     const MAX_INSIDE_HOURS = 24;
     const states = await stateRepo().find({
@@ -248,6 +257,7 @@ export class AccessService {
     return results;
   }
 
+  /** Lấy thông tin frequency (AccessService). */
   async getFrequency(options?: { days?: number; dateFrom?: string; dateTo?: string }) {
     const days = options?.days ?? 7;
     let since: Date;
@@ -281,6 +291,7 @@ export class AccessService {
     }));
   }
 
+  /** Lấy thông tin stats (AccessService). */
   async getStats() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -326,6 +337,7 @@ export class AccessService {
     };
   }
 
+  /** Lấy thông tin status (AccessService). */
   async getStatus(patronId: string) {
     let state = await stateRepo().findOne({ where: { patronId } });
     if (!state) {
@@ -343,6 +355,7 @@ export class AccessService {
     };
   }
 
+  /** Thiết lập status (AccessService). */
   async setStatus(patronId: string, currentStatus: 'inside' | 'outside' | 'pending', cameraId?: string | null) {
     if (!['inside', 'outside', 'pending'].includes(currentStatus)) {
       throw new HttpError(400, 'Invalid current_status');
@@ -352,17 +365,20 @@ export class AccessService {
     return this.getStatus(patronId);
   }
 
+  /** Tìm kiếm kiosk device (AccessService). */
   async findKioskDevice(deviceId: string): Promise<KioskDevice | null> {
     const repo = AppDataSource.getRepository(KioskDevice);
     return repo.findOne({ where: { id: deviceId, isActive: true } });
   }
 
+  /** Xác thực kiosk ip (AccessService). */
   async verifyKioskIp(ip: string): Promise<boolean> {
     const repo = AppDataSource.getRepository(KioskDevice);
     const device = await repo.findOne({ where: { ipAddress: ip, isActive: true } });
     return !!device;
   }
 
+  /** Ghi nhận kiosk presence (AccessService). */
   async recordKioskPresence(patronId: string, studentCode: string, deviceId: string): Promise<any> {
     const state = await this.getStatus(patronId);
     if (state.currentStatus === 'inside' || state.currentStatus === 'pending') {
@@ -372,6 +388,7 @@ export class AccessService {
     return { ...await this.getStatus(patronId), message: 'Đang chờ xác thực', skipped: false };
   }
 
+  /** Xử lý tác vụ confirm entry (AccessService). */
   async confirmEntry(patronId: string): Promise<any> {
     const state = await this.getStatus(patronId);
     if (state.currentStatus !== 'pending') {
@@ -381,6 +398,7 @@ export class AccessService {
     return { ...await this.getStatus(patronId), message: 'Xác nhận vào thư viện thành công' };
   }
 
+  /** Xử lý tác vụ revert pending (AccessService). */
   async revertPending(patronId: string): Promise<any> {
     const state = await this.getStatus(patronId);
     if (state.currentStatus !== 'pending') {
@@ -390,6 +408,7 @@ export class AccessService {
     return { ...await this.getStatus(patronId), message: 'Hoàn tác trạng thái pending thành công' };
   }
 
+  /** Dọn dẹp expired pending (AccessService). */
   async cleanupExpiredPending(expiredBefore: Date): Promise<{ cleaned: number }> {
     const repo = stateRepo();
     const pending = await repo.find({ where: { currentStatus: 'pending' as any } });
@@ -401,6 +420,7 @@ export class AccessService {
     return { cleaned: expired.length };
   }
 
+  /** Sinh dữ liệu event code (AccessService). */
   private async generateEventCode(): Promise<string> {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -415,6 +435,7 @@ export class AccessService {
     return lastCode[0] + String(num).padStart(3, '0');
   }
 
+  /** Tạo mới approval request (AccessService). */
   async createApprovalRequest(input: {
     kioskDeviceId: string;
     patronId?: string | null;
@@ -458,6 +479,7 @@ export class AccessService {
     };
   }
 
+  /** Lấy thông tin pending approval requests (AccessService). */
   async getPendingApprovalRequests() {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     const rows = await repo.find({
@@ -478,6 +500,7 @@ export class AccessService {
     }));
   }
 
+  /** Lấy thông tin approval request (AccessService). */
   async getApprovalRequest(eventCode: string) {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     const record = await repo.findOne({ where: { eventCode } });
@@ -499,6 +522,7 @@ export class AccessService {
     };
   }
 
+  /** Phê duyệt request (AccessService). */
   async approveRequest(eventCode: string, approvedBy: string) {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     const record = await repo.findOne({ where: { eventCode } });
@@ -514,6 +538,7 @@ export class AccessService {
     return { status: 'approved', event_code: record.eventCode };
   }
 
+  /** Từ chối request (AccessService). */
   async rejectRequest(eventCode: string, approvedBy: string, reason?: string) {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     const record = await repo.findOne({ where: { eventCode } });
@@ -529,6 +554,7 @@ export class AccessService {
     return { status: 'rejected', event_code: record.eventCode };
   }
 
+  /** Xử lý tác vụ upsert state (AccessService). */
   private async upsertState(patronId: string, accessType: AccessType, cameraId: string, at: Date) {
     let state = await stateRepo().findOne({ where: { patronId } });
     if (!state) {
@@ -556,6 +582,7 @@ export class AccessService {
     }).catch((err: any) => console.error('[AMQP] Failed to publish status changed event:', err.message));
   }
 
+  /** Xử lý tác vụ rollup recognition (AccessService). */
   async rollupRecognition(dateStr: string): Promise<{
     date: string;
     cameras: Array<{
@@ -641,6 +668,7 @@ export class AccessService {
     };
   }
 
+  /** Lấy thông tin hourly stats (AccessService). */
   async getHourlyStats(dateStr?: string): Promise<Array<{ hour: number; entries: number; exits: number; total: number }>> {
     let targetDate = dateStr?.trim();
     if (!targetDate) {
@@ -686,6 +714,7 @@ export class AccessService {
     return buckets;
   }
 
+  /** Lấy thông tin recognition stats (AccessService). */
   async getRecognitionStats(days = 30): Promise<Array<{
     date: string;
     granted: number;

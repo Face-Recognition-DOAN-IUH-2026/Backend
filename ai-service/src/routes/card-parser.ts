@@ -50,17 +50,20 @@ const VI_MIDDLE_MAP: Record<string, string> = {
   trong: 'Trọng',
 };
 
+/** Xử lý tác vụ capitalize (card-parser). */
 function capitalize(word: string): string {
   if (!word) return word;
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 }
 
+/** Chuẩn hóa student code (card-parser). */
 function normalizeStudentCode(value: string | null | undefined): string | null {
   if (!value) return null;
   const digits = value.replace(/[^\d]/g, '');
   return digits || null;
 }
 
+/** Chuẩn hóa full name (card-parser). */
 function normalizeFullName(value: string | null | undefined): string | null {
   if (!value) return null;
   const parts = value.trim().split(/\s+/);
@@ -77,6 +80,7 @@ function normalizeFullName(value: string | null | undefined): string | null {
   return normalized.join(' ');
 }
 
+/** Chuẩn hóa date of birth (card-parser). */
 function normalizeDateOfBirth(value: string | null | undefined): string | null {
   if (!value) return null;
   const trimmed = value.trim();
@@ -87,6 +91,7 @@ function normalizeDateOfBirth(value: string | null | undefined): string | null {
   return trimmed;
 }
 
+/** Xử lý tác vụ extract course from class name (card-parser). */
 function extractCourseFromClassName(class_name: string | null | undefined, course: string | null | undefined): string | null {
   if (course) return course;
   if (!class_name) return null;
@@ -97,6 +102,7 @@ function extractCourseFromClassName(class_name: string | null | undefined, cours
   return null;
 }
 
+/** Chuẩn hóa parsed card (card-parser). */
 function normalizeParsedCard(raw: Record<string, unknown>): ParsedCardData {
   return {
     student_code: normalizeStudentCode((raw.student_code as string) || ''),
@@ -111,6 +117,7 @@ function normalizeParsedCard(raw: Record<string, unknown>): ParsedCardData {
 
 // Regex fallback when LLM is unavailable — extracts fields directly from OCR text
 // Handles many IUH card variants: "MSSV", "MSV", "Ma SV", "Ma so SV", "Student Code", etc.
+/** Xử lý tác vụ regex fallback parse (card-parser). */
 function regexFallbackParse(rawText: string): ParsedCardData {
   const text = rawText;
 
@@ -177,6 +184,7 @@ function regexFallbackParse(rawText: string): ParsedCardData {
   };
 }
 
+/** Xử lý tác vụ call open router (card-parser). */
 async function callOpenRouter(prompt: string, userContent: string): Promise<string> {
   if (!config.openRouter.apiKey) {
     throw new Error('OPENROUTER_API_KEY is not configured');

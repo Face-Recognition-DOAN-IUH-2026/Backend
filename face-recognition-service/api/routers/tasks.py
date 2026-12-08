@@ -18,6 +18,7 @@ class TaskStatusResponse(BaseModel):
 
 
 def _get_task_result_sync(task_id: str) -> dict:
+    """Đọc trạng thái và chuẩn hóa kết quả AsyncResult của Celery theo task_id."""
     task_result = AsyncResult(task_id, app=celery_app)
     task_status = "PENDING"
     response_result = None
@@ -59,6 +60,7 @@ def _get_task_result_sync(task_id: str) -> dict:
 
 @router.get("/{task_id}", response_model=TaskStatusResponse)
 async def get_task_status(task_id: str):
+    """Tra cứu trạng thái và kết quả xử lý của tác vụ AI bất đồng bộ."""
     try:
         result = await run_in_threadpool(_get_task_result_sync, task_id)
     except Exception as e:

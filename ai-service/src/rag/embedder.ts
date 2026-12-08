@@ -9,6 +9,7 @@ interface EmbeddingResponse {
   }>;
 }
 
+/** Xử lý tác vụ split long segment (embedder). */
 function splitLongSegment(segment: string, chunkSize: number): string[] {
   const trimmed = segment.trim();
   if (!trimmed) return [];
@@ -46,6 +47,7 @@ function splitLongSegment(segment: string, chunkSize: number): string[] {
   return parts;
 }
 
+/** Xử lý tác vụ split block to segments (embedder). */
 function splitBlockToSegments(block: string, chunkSize: number): string[] {
   const trimmed = block.trim();
   if (!trimmed) return [];
@@ -78,6 +80,7 @@ function splitBlockToSegments(block: string, chunkSize: number): string[] {
   return segments;
 }
 
+/** Xử lý tác vụ chunk text (embedder). */
 export function chunkText(text: string, chunkSize: number = CHUNK_SIZE): string[] {
   const normalized = text.replace(/\r\n/g, '\n').trim();
   if (!normalized) return [];
@@ -114,6 +117,7 @@ export function chunkText(text: string, chunkSize: number = CHUNK_SIZE): string[
   return chunks;
 }
 
+/** Nhúng vector text (embedder). */
 export async function embedText(text: string): Promise<number[]> {
   const response = await axios.post<EmbeddingResponse>(
     'https://integrate.api.nvidia.com/v1/embeddings',
@@ -137,6 +141,7 @@ export async function embedText(text: string): Promise<number[]> {
   throw new Error('No embedding returned from NVIDIA API');
 }
 
+/** Nhúng vector texts (embedder). */
 export async function embedTexts(texts: string[]): Promise<number[][]> {
   if (texts.length === 0) return [];
 

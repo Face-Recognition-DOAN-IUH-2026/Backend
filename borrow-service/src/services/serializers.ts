@@ -9,16 +9,19 @@ import {
   DEFAULT_COPY_STATUS,
 } from '../constants/copy';
 
+/** Xử lý tác vụ condition label (serializers). */
 function conditionLabel(condition?: string | null) {
   const code = (condition || DEFAULT_CONDITION) as keyof typeof CONDITION_LABELS;
   return CONDITION_LABELS[code] ?? condition;
 }
 
+/** Xử lý tác vụ status label (serializers). */
 function statusLabel(status?: string | null) {
   const code = (status || DEFAULT_COPY_STATUS) as keyof typeof COPY_STATUS_LABELS;
   return COPY_STATUS_LABELS[code] ?? status;
 }
 
+/** Xử lý tác vụ serialize copy (serializers). */
 export function serializeCopy(copy: BookCopy) {
   const condition = copy.condition || DEFAULT_CONDITION;
   const status = copy.status || DEFAULT_COPY_STATUS;
@@ -36,6 +39,7 @@ export function serializeCopy(copy: BookCopy) {
   };
 }
 
+/** Xử lý tác vụ serialize book (serializers). */
 export function serializeBook(book: Book) {
   return {
     id: book.id,
@@ -59,6 +63,7 @@ export function serializeBook(book: Book) {
   };
 }
 
+/** Xử lý tác vụ serialize borrow record (serializers). */
 export function serializeBorrowRecord(record: BorrowRecord) {
   return {
     id: record.id,
@@ -89,6 +94,7 @@ export function serializeBorrowRecord(record: BorrowRecord) {
   };
 }
 
+/** Xử lý tác vụ serialize borrow slip (serializers). */
 export function serializeBorrowSlip(slip: BorrowSlip) {
   return {
     id: slip.id,
@@ -105,6 +111,7 @@ export function serializeBorrowSlip(slip: BorrowSlip) {
   };
 }
 
+/** Xử lý tác vụ serialize book with stats (serializers). */
 export function serializeBookWithStats(book: Book, total: number, available: number) {
   return {
     id: book.id,

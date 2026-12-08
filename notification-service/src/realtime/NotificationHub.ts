@@ -9,6 +9,7 @@ import { pushNotificationService } from '../services/PushNotificationService';
 
 const EXCHANGE = 'notifications.realtime.fanout';
 
+/** Xử lý tác vụ sign payload (NotificationHub). */
 function signPayload(payload: object, secret: string): string {
   return crypto.createHmac('sha256', secret).update(JSON.stringify(payload)).digest('hex');
 }
@@ -18,6 +19,7 @@ export class NotificationHub {
   private wsClients = new Map<string, Set<WebSocket>>();
   private instanceId = randomUUID();
 
+  /** Kết nối broker (NotificationHub). */
   async connectBroker() {
     try {
       await amqpClient.connect();
@@ -44,6 +46,7 @@ export class NotificationHub {
     }
   }
 
+  /** Thêm mới sse client (NotificationHub). */
   addSseClient(userId: string, res: Response) {
     if (!this.sseClients.has(userId)) {
       this.sseClients.set(userId, new Set());
@@ -60,6 +63,7 @@ export class NotificationHub {
     });
   }
 
+  /** Thêm mới ws client (NotificationHub). */
   addWsClient(userId: string, ws: WebSocket) {
     if (!this.wsClients.has(userId)) {
       this.wsClients.set(userId, new Set());
@@ -77,6 +81,7 @@ export class NotificationHub {
     ws.send(JSON.stringify({ type: 'connected', timestamp: new Date().toISOString() }));
   }
 
+  /** Xử lý tác vụ push to user (NotificationHub). */
   async pushToUser(userId: string, notification: Notification) {
     const payload = JSON.stringify({ event: 'notification_created', data: notification });
 
@@ -114,6 +119,7 @@ export class NotificationHub {
     });
   }
 
+  /** Phát sự kiện trong NotificationHub. */
   async publish(userId: string, notification: Notification) {
     await this.pushToUser(userId, notification);
     const body = {
@@ -126,6 +132,7 @@ export class NotificationHub {
     await amqpClient.publishFanout(EXCHANGE, { ...body, signature });
   }
 
+  /** Phát thông báo hazard (NotificationHub). */
   async broadcastHazard(hazardData: any) {
     const payload = JSON.stringify({
       event: 'hazard_alert',

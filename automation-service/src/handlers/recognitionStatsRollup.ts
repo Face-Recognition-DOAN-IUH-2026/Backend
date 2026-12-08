@@ -1,6 +1,7 @@
 import { accessClient } from '../clients/serviceClients';
 import { toUtcDateStr } from '../../../shared/utils/date';
 
+/** Xử lý tác vụ recognition stats rollup (recognitionStatsRollup). */
 export async function recognitionStatsRollup(config: Record<string, any>): Promise<any> {
   let targetDate = config?.target_date;
   if (!targetDate) {

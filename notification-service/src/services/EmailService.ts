@@ -4,6 +4,7 @@ import { config } from '../config';
 export class EmailService {
   private transporter: nodemailer.Transporter;
 
+  /** Khởi tạo instance EmailService. */
   constructor() {
     this.transporter = nodemailer.createTransport({
       host: config.smtp.host,
@@ -18,12 +19,14 @@ export class EmailService {
     });
   }
 
+  /** Xác thực connection (EmailService). */
   async verifyConnection(): Promise<void> {
     const ok = await this.transporter.verify();
     if (!ok) throw new Error('SMTP connection verification failed');
     console.log('[EmailService] SMTP connection verified');
   }
 
+  /** Cập nhật config (EmailService). */
   updateConfig(newSmtp: {
     host?: string;
     port?: number | string;
@@ -53,6 +56,7 @@ export class EmailService {
     console.log(`[EmailService] SMTP transporter updated dynamically: ${config.smtp.host}:${config.smtp.port}, secure=${config.smtp.secure}`);
   }
 
+  /** Gửi password reset code (EmailService). */
   async sendPasswordResetCode(toEmail: string, code: string): Promise<void> {
     console.log(`[EmailService] Sending password reset to: ${toEmail}`);
     const mailOptions = {
@@ -98,6 +102,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     console.log(`[EmailService] Email sent successfully: ${info.messageId}`);
   }
 
+  /** Gửi overdue email (EmailService). */
   async sendOverdueEmail(toEmail: string, bookTitle: string, daysOverdue: number): Promise<void> {
     console.log(`[EmailService] Sending overdue email to: ${toEmail}, book: ${bookTitle}, days: ${daysOverdue}`);
     const mailOptions = {
@@ -133,6 +138,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     await this.transporter.sendMail(mailOptions);
   }
 
+  /** Gửi fine email (EmailService). */
   async sendFineEmail(toEmail: string, bookTitle: string, fineAmount: number, daysOverdue: number): Promise<void> {
     console.log(`[EmailService] Sending fine email to: ${toEmail}, book: ${bookTitle}, fine: ${fineAmount}`);
     const mailOptions = {
@@ -180,6 +186,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     await this.transporter.sendMail(mailOptions);
   }
 
+  /** Gửi membership expiry email (EmailService). */
   async sendMembershipExpiryEmail(toEmail: string, expiryDate: Date): Promise<void> {
     console.log(`[EmailService] Sending membership expiry email to: ${toEmail}, expiry: ${expiryDate}`);
     const formattedDate = expiryDate.toLocaleDateString('vi-VN');
@@ -215,6 +222,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     await this.transporter.sendMail(mailOptions);
   }
 
+  /** Gửi email verification code (EmailService). */
   async sendEmailVerificationCode(toEmail: string, code: string): Promise<void> {
     console.log(`[EmailService] Sending email verification OTP to: ${toEmail}`);
     const mailOptions = {
@@ -244,6 +252,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     await this.transporter.sendMail(mailOptions);
   }
 
+  /** Gửi email change code (EmailService). */
   async sendEmailChangeCode(toEmail: string, code: string): Promise<void> {
     console.log(`[EmailService] Sending email change OTP to: ${toEmail}`);
     const mailOptions = {
@@ -290,6 +299,7 @@ Neu ban khong thuc hien yeu cau nay, vui long bo qua email.
     await this.transporter.sendMail(mailOptions);
   }
 
+  /** Gửi password change otp (EmailService). */
   async sendPasswordChangeOtp(toEmail: string, code: string): Promise<void> {
     console.log(`[EmailService] Sending password change OTP to: ${toEmail}`);
     const mailOptions = {
@@ -328,6 +338,7 @@ Neu ban khong thuc hien yeu cau nay, vui long bo qua email.
     await this.transporter.sendMail(mailOptions);
   }
 
+  /** Gửi password changed alert (EmailService). */
   async sendPasswordChangedAlert(toEmail: string): Promise<void> {
     console.log(`[EmailService] Sending password changed alert to: ${toEmail}`);
     const timeStr = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });

@@ -14,11 +14,13 @@ security = HTTPBearer()
 
 
 async def get_db_session() -> AsyncSession:
+    """Cung cấp AsyncSession kết nối PostgreSQL cho mỗi request."""
     async with async_session_factory() as session:
         yield session
 
 
 def _try_decode_token(token: str, secrets: list[tuple[str, str]]) -> dict | None:
+    """Thử giải mã JWT lần lượt theo danh sách secret hợp lệ."""
     for secret, expected_type in secrets:
         try:
             return decode_token(
@@ -34,6 +36,7 @@ def _try_decode_token(token: str, secrets: list[tuple[str, str]]) -> dict | None
 
 
 def _decode_optional(request: Request) -> dict | None:
+    """Giải mã Bearer token tùy chọn từ header Authorization (trả None nếu thiếu/lỗi)."""
     auth_header = request.headers.get("authorization") or ""
     if not auth_header.lower().startswith("bearer "):
         return None
@@ -70,6 +73,7 @@ async def require_internal_key_or_staff(request: Request) -> dict | None:
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> dict:
+    """Xác thực Bearer JWT bắt buộc và trích xuất thông tin người dùng hiện tại."""
     token = credentials.credentials
 
     secrets = [
@@ -95,7 +99,9 @@ async def get_current_user(
 
 
 def require_role(required_role: str):
+    """Tạo dependency kiểm tra quyền truy cập theo đúng vai trò yêu cầu."""
     async def role_checker(current_user: dict = Depends(get_current_user)) -> dict:
+        """Từ chối truy cập (403) nếu vai trò người dùng không khớp."""
         if current_user["role"] != required_role:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

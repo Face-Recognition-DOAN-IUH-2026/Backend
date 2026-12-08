@@ -1,6 +1,7 @@
 import { borrowClient, notificationClient } from '../clients/serviceClients';
 import { AutomationEvent } from '../events/EventBus';
 
+/** Xử lý tác vụ book availability notify (bookAvailabilityNotify). */
 export async function bookAvailabilityNotify(
   _cfg: Record<string, any>,
   event?: AutomationEvent

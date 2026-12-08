@@ -144,11 +144,13 @@ class PatronPublic(BaseModel):
     @field_validator("full_name", "student_code", "card_number", mode="before")
     @classmethod
     def coerce_none_to_str(cls, v: object) -> str:
+        """Ép giá trị None về chuỗi rỗng trước khi validate."""
         return "" if v is None else str(v)
 
     @field_validator("membership_expiry", mode="before")
     @classmethod
     def coerce_expiry(cls, v: object) -> object:
+        """Gán ngày hết hạn mặc định nếu giá trị đầu vào bị rỗng."""
         if not v:
             return "2099-12-31"
         return v

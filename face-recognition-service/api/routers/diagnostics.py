@@ -50,6 +50,7 @@ async def collect_face_collection_diagnostics() -> dict:
 async def get_face_collection_diagnostics(
     _current_user: AdminUser,
 ) -> dict:
+    """Đối soát danh sách ID khuôn mặt giữa Milvus và PostgreSQL (chỉ Admin)."""
     logger.info(
         "Face collection diagnostic accessed by admin_id=%s",
         _current_user.get("id", "unknown"),

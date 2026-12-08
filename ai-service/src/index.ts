@@ -97,6 +97,7 @@ app.use('/ai/rag', auth, ragRouter);
 
 app.use(errorHandler);
 
+/** Khởi chạy trong index. */
 async function start() {
   try {
     // Initialize PostgreSQL

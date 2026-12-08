@@ -47,6 +47,7 @@ export interface ImportExecuteResult {
   errors: ImportErrorItem[];
 }
 
+/** Chuẩn hóa header (PatronImportService). */
 function normalizeHeader(val: unknown): string {
   if (val === null || val === undefined) return '';
   return String(val)
@@ -58,6 +59,7 @@ function normalizeHeader(val: unknown): string {
     .replace(/Đ/g, 'd');
 }
 
+/** Chuẩn hóa string (PatronImportService). */
 function normalizeString(val: unknown): string {
   if (val === null || val === undefined) return '';
   return String(val).trim();
@@ -88,6 +90,7 @@ function mapDbError(err: any, fallbackCode: string): { code: string; message: st
 }
 
 export class PatronImportService {
+  /** Khởi tạo instance PatronImportService. */
   constructor(
     private patronRepo: PatronRepository,
     private userRepo: Repository<User>,

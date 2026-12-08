@@ -15,6 +15,7 @@ const runRepo = () => AppDataSource.getRepository(AiRun);
 
 const chatSchema = z.object({ question: z.string().min(1).max(1000) });
 
+/** Xử lý tác vụ dto (AiService). */
 function dto(entity: AiInsight): AiInsightDto {
   return {
     id: entity.id,
@@ -32,6 +33,7 @@ function dto(entity: AiInsight): AiInsightDto {
   };
 }
 
+/** Xử lý tác vụ compact snapshot (AiService). */
 function compactSnapshot(snapshot: LibraryOperationsSnapshot) {
   return {
     active_patrons: snapshot.active_patrons,
@@ -47,6 +49,7 @@ export class AiService {
   private collector = new DataCollector();
   private openRouter = new OpenRouterClient();
 
+  /** Lấy thông tin summary (AiService). */
   async getSummary(token: string, force = false): Promise<CommandCenterSummary> {
     if (!force) {
       const cached = await this.getCachedSummary();
@@ -61,6 +64,7 @@ export class AiService {
     }
   }
 
+  /** Liệt kê danh sách insights (AiService). */
   async listInsights(filters: { status?: string; category?: string; severity?: string }) {
     const where: any = {};
     if (filters.status) where.status = filters.status;
@@ -74,6 +78,7 @@ export class AiService {
     return { items: items.map(dto), total: items.length };
   }
 
+  /** Xử lý tác vụ dismiss insight (AiService). */
   async dismissInsight(id: string) {
     const insight = await insightRepo().findOneBy({ id });
     if (!insight) throw new HttpError(404, 'Insight not found');
@@ -81,6 +86,7 @@ export class AiService {
     return dto(await insightRepo().save(insight));
   }
 
+  /** Xử lý tác vụ recommend books (AiService). */
   async recommendBooks(token: string, studentCode: string): Promise<BookRecommendationResponse> {
     const [historyRes, booksRes] = await Promise.all([
       this.fetchInternal(`${config.borrowServiceUrl}/borrow/internal/patrons/${studentCode}/history`),
@@ -169,6 +175,7 @@ export class AiService {
     };
   }
 
+  /** Truy xuất with auth (AiService). */
   private async fetchWithAuth(url: string, token: string): Promise<any> {
     try {
       const res = await fetch(url, {
@@ -182,6 +189,7 @@ export class AiService {
     }
   }
 
+  /** Truy xuất internal (AiService). */
   private async fetchInternal(url: string): Promise<any> {
     try {
       const res = await fetch(url, {
@@ -195,6 +203,7 @@ export class AiService {
     }
   }
 
+  /** Xử lý tác vụ explain insight (AiService). */
   async explainInsight(id: string): Promise<InsightExplanation> {
     const insight = await insightRepo().findOneBy({ id });
     if (!insight) throw new HttpError(404, 'Insight not found');
@@ -218,6 +227,7 @@ export class AiService {
     };
   }
 
+  /** Xử lý hội thoại trong AiService. */
   async chat(token: string, body: unknown) {
     const { question } = chatSchema.parse(body);
     const [snapshot, kbDocs] = await Promise.all([
@@ -229,6 +239,7 @@ export class AiService {
     return { ...answer, generated_at: new Date().toISOString() };
   }
 
+  /** Lấy thông tin cached summary (AiService). */
   private async getCachedSummary(ignoreAge = false): Promise<CommandCenterSummary | null> {
     const latestRun = await runRepo().findOne({ where: { status: 'success' }, order: { createdAt: 'DESC' } });
     if (!latestRun) return null;
@@ -251,6 +262,7 @@ export class AiService {
     };
   }
 
+  /** Sinh dữ liệu summary (AiService). */
   private async generateSummary(token: string): Promise<CommandCenterSummary> {
     const snapshot = await this.collector.collect(token);
     const run = runRepo().create({
@@ -301,6 +313,7 @@ export class AiService {
 
 export const aiService = new AiService();
 
+/** Xây dựng reasoning trace (AiService). */
 function buildReasoningTrace(insight: AiInsight): string {
   const lines: string[] = [];
   lines.push(`=== Reasoning Trace for: ${insight.title} ===`);

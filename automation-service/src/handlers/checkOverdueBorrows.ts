@@ -1,5 +1,6 @@
 import { borrowClient, notificationClient, userClient, emailClient } from '../clients/serviceClients';
 
+/** Xử lý tác vụ estimate overdue fine (checkOverdueBorrows). */
 function estimateOverdueFine(days: number): number {
   if (days <= 0) return 0;
   if (days <= 7) return 10000;
@@ -8,6 +9,7 @@ function estimateOverdueFine(days: number): number {
   return 100000;
 }
 
+/** Kiểm tra overdue borrows (checkOverdueBorrows). */
 export async function checkOverdueBorrows(config: Record<string, any>): Promise<any> {
   const overdue = await borrowClient.getOverdueBorrows();
 

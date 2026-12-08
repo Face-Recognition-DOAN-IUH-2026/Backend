@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+/** Middleware kiểm tra quyền env (config). */
 function requireEnv(value: string | undefined, name: string): string {
   if (!value) throw new Error(`[Config] ${name} must be set`);
   return value;

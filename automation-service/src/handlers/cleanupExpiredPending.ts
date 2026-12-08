@@ -2,6 +2,7 @@ import { accessClient } from '../clients/serviceClients';
 
 const DEFAULT_PENDING_TTL_SECONDS = 30;
 
+/** Dọn dẹp expired pending (cleanupExpiredPending). */
 export async function cleanupExpiredPending(config: Record<string, any>): Promise<any> {
   const ttlSeconds = config.pending_ttl_seconds || DEFAULT_PENDING_TTL_SECONDS;
 

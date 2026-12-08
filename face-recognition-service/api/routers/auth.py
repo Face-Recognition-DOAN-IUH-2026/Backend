@@ -11,6 +11,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/face-login")
 async def face_login(file: UploadFile = File(...)):
+    """Xác thực đăng nhập bằng ảnh khuôn mặt (1:N) và trả về cặp JWT token."""
     raw = await file.read()
     validate_image_upload(raw)
     result = await run_in_threadpool(_sync_face_login, raw)

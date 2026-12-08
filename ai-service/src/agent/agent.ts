@@ -24,12 +24,14 @@ export interface UserContext {
   fullName?: string;
 }
 
+/** Xây dựng tools description (agent). */
 function buildToolsDescription(toolDefs: ToolDef[]): string {
   return toolDefs
     .map(t => `- ${t.name}: ${t.description}`)
     .join('\n');
 }
 
+/** Xây dựng system prompt (agent). */
 export function buildSystemPrompt(
   contextDocuments: RetrievedDocument[],
   userContext?: UserContext,
@@ -106,6 +108,7 @@ ${userContextPrompt}
 ${kbContext}`;
 }
 
+/** Định dạng schedule json (agent). */
 export function formatScheduleJson(text: string): string {
   if (!text) return text;
 
@@ -145,6 +148,7 @@ export function formatScheduleJson(text: string): string {
   return text;
 }
 
+/** Xử lý tác vụ extract balanced json objects (agent). */
 function extractBalancedJsonObjects(text: string): Array<{ raw: string; start: number; end: number }> {
   const results: Array<{ raw: string; start: number; end: number }> = [];
   let i = 0;
@@ -195,6 +199,7 @@ function extractBalancedJsonObjects(text: string): Array<{ raw: string; start: n
   return results;
 }
 
+/** Chuẩn hóa json keys (agent). */
 function normalizeJsonKeys(obj: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(obj)) {
@@ -203,6 +208,7 @@ function normalizeJsonKeys(obj: Record<string, any>): Record<string, any> {
   return out;
 }
 
+/** Xử lý tác vụ sanitize natural response (agent). */
 export function sanitizeNaturalResponse(text: string): string {
   if (!text) return '';
   let cleaned = text;
@@ -241,6 +247,7 @@ export function sanitizeNaturalResponse(text: string): string {
   return cleaned;
 }
 
+/** Phân tích cú pháp tool calls (agent). */
 export function parseToolCalls(assistantMessage: string): Array<{ name: string; args: Record<string, any> }> {
   const toolCalls: Array<{ name: string; args: Record<string, any> }> = [];
 
@@ -319,6 +326,7 @@ export function parseToolCalls(assistantMessage: string): Array<{ name: string; 
   return toolCalls;
 }
 
+/** Xử lý message (agent). */
 export async function processMessage(
   message: string,
   sessionId: string,
@@ -543,6 +551,7 @@ interface CompanionToolCall {
   native: boolean;
 }
 
+/** Xử lý companion message (agent). */
 export async function* processCompanionMessage(
   input: CompanionMessageInput,
 ): AsyncGenerator<CompanionChunk> {

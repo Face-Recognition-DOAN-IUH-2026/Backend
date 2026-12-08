@@ -32,11 +32,13 @@ const resetPasswordSchema = z.object({
   new_password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
+/** Xử lý tác vụ validation error (AuthController). */
 function validationError(res: Response, issues: z.ZodIssue[]) {
   res.status(400).json({ error: 'Validation Error', detail: issues });
 }
 
 export class AuthController {
+  /** Đăng ký trong AuthController. */
   async register(req: Request, res: Response) {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -63,6 +65,7 @@ export class AuthController {
     }
   }
 
+  /** Xử lý đăng nhập trong AuthController. */
   async login(req: Request, res: Response) {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -83,6 +86,7 @@ export class AuthController {
     }
   }
 
+  /** Lấy thông tin me (AuthController). */
   async getMe(req: Request, res: Response) {
     try {
       const authHeader = req.headers.authorization;
@@ -99,6 +103,7 @@ export class AuthController {
     }
   }
 
+  /** Làm mới trong AuthController. */
   async refresh(req: Request, res: Response) {
     try {
       const refresh_token = req.body?.refresh_token || req.body?.refreshToken || req.cookies?.refresh_token;
@@ -114,11 +119,13 @@ export class AuthController {
     }
   }
 
+  /** Xử lý đăng xuất trong AuthController. */
   async logout(_req: Request, res: Response) {
     clearAuthCookie(res);
     res.json({ message: 'Logged out' });
   }
 
+  /** Xử lý tác vụ forgot password (AuthController). */
   async forgotPassword(req: Request, res: Response) {
     const parsed = forgotPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -133,6 +140,7 @@ export class AuthController {
     }
   }
 
+  /** Xác thực reset code (AuthController). */
   async verifyResetCode(req: Request, res: Response) {
     try {
       const { email, code } = req.body;
@@ -151,6 +159,7 @@ export class AuthController {
     }
   }
 
+  /** Xử lý tác vụ reset password (AuthController). */
   async resetPassword(req: Request, res: Response) {
     const parsed = resetPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -166,6 +175,7 @@ export class AuthController {
     }
   }
 
+  /** Xác thực email (AuthController). */
   async verifyEmail(req: Request, res: Response) {
     try {
       const { email, code } = req.body;
@@ -180,6 +190,7 @@ export class AuthController {
     }
   }
 
+  /** Xử lý tác vụ resend verification (AuthController). */
   async resendVerification(req: Request, res: Response) {
     try {
       const { email } = req.body;
@@ -194,6 +205,7 @@ export class AuthController {
     }
   }
 
+  /** Xử lý tác vụ request email correction (AuthController). */
   async requestEmailCorrection(req: Request, res: Response) {
     try {
       const { current_email, new_email } = req.body;
@@ -208,6 +220,7 @@ export class AuthController {
     }
   }
 
+  /** Xác thực email correction (AuthController). */
   async verifyEmailCorrection(req: Request, res: Response) {
     try {
       const { current_email, new_email, code } = req.body;

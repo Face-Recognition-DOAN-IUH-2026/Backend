@@ -2,6 +2,7 @@ import { User } from '../entities/User.entity';
 import { UserRepository, USER_SELECT_COLUMNS } from './UserRepository';
 
 export class PatronRepository extends UserRepository {
+  /** Tìm kiếm patrons (PatronRepository). */
   async findPatrons(options?: {
     query?: string;
     status?: string;
@@ -31,6 +32,7 @@ export class PatronRepository extends UserRepository {
       .getManyAndCount();
   }
 
+  /** Lấy thông tin active patrons (PatronRepository). */
   async getActivePatrons(): Promise<User[]> {
     return this.repo
       .createQueryBuilder('user')
@@ -41,16 +43,19 @@ export class PatronRepository extends UserRepository {
       .getMany();
   }
 
+  /** Đếm số lượng active patrons (PatronRepository). */
   async countActivePatrons(): Promise<number> {
     return this.repo.count({ where: { role: 'patron', status: 'active' } });
   }
 
+  /** Đếm số lượng active inside (PatronRepository). */
   async countActiveInside(): Promise<number> {
     return this.repo.count({
       where: { role: 'patron', currentStatus: 'inside', status: 'active' },
     });
   }
 
+  /** Cập nhật current status (PatronRepository). */
   async updateCurrentStatus(
     id: string,
     status: string,

@@ -13,10 +13,12 @@ const DEFAULT_GEOFENCE: GeofenceConfig = {
 const distanceCache = new Map<string, number>();
 const CACHE_MAX = 5000;
 
+/** Xử lý tác vụ cache key (GeofenceService). */
 function cacheKey(lat1: number, lng1: number, lat2: number, lng2: number): string {
   return `${lat1.toFixed(6)},${lng1.toFixed(6)}|${lat2.toFixed(6)},${lng2.toFixed(6)}`;
 }
 
+/** Tính toán distance (GeofenceService). */
 export function calculateDistance(
   lat1: number,
   lng1: number,
@@ -49,6 +51,7 @@ export function calculateDistance(
   return distance;
 }
 
+/** Kiểm tra trạng thái within geofence (GeofenceService). */
 export function isWithinGeofence(
   patronLat: number,
   patronLng: number,
@@ -63,6 +66,7 @@ export function isWithinGeofence(
   return distance <= config.radiusMeters;
 }
 
+/** Kiểm tra tính hợp lệ patron entry (GeofenceService). */
 export function validatePatronEntry(
   patronLat: number,
   patronLng: number,

@@ -23,6 +23,7 @@ export interface ChatSession {
 class SessionStore {
   private sessions = new Map<string, ChatSession>();
 
+  /** Tạo mới trong SessionStore. */
   create(patronId?: string): ChatSession {
     const session: ChatSession = {
       id: randomUUID(),
@@ -33,10 +34,12 @@ class SessionStore {
     return session;
   }
 
+  /** Lấy thông tin trong SessionStore. */
   get(id: string): ChatSession | undefined {
     return this.sessions.get(id);
   }
 
+  /** Lấy thông tin owned (SessionStore). */
   getOwned(id: string, patronId: string): ChatSession | undefined {
     const session = this.sessions.get(id);
     if (!session) return undefined;
@@ -44,6 +47,7 @@ class SessionStore {
     return session;
   }
 
+  /** Thêm mới message (SessionStore). */
   addMessage(id: string, message: ChatMessage): ChatSession | undefined {
     const session = this.sessions.get(id);
     if (!session) return undefined;
@@ -52,6 +56,7 @@ class SessionStore {
     return session;
   }
 
+  /** Thiết lập confirmation (SessionStore). */
   setConfirmation(id: string, confirmation: PendingConfirmation | undefined): ChatSession | undefined {
     const session = this.sessions.get(id);
     if (!session) return undefined;
@@ -60,6 +65,7 @@ class SessionStore {
     return session;
   }
 
+  /** Xóa trong SessionStore. */
   delete(id: string): boolean {
     return this.sessions.delete(id);
   }

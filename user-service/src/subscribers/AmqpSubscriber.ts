@@ -3,6 +3,7 @@ import { AppDataSource } from '../data-source';
 import { User } from '../entities';
 import { EventEnvelope } from '../../../shared/AmqpClient';
 
+/** Khởi chạy amqp subscriber (AmqpSubscriber). */
 export async function startAmqpSubscriber(): Promise<void> {
   try {
     await amqpClient.connect();

@@ -1,5 +1,6 @@
 // ISBN-10 <-> ISBN-13 conversion (checksum-based) for label/book lookups.
 
+/** Chuyển đổi isbn format (isbn). */
 export function convertIsbnFormat(isbn: string): string | null {
   const clean = isbn.replace(/[\s-]/g, '');
   if (/^97[89]\d{10}$/.test(clean)) {

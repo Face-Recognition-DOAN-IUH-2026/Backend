@@ -19,6 +19,7 @@ export class AuditService {
   private zones: Repository<LibraryZone>;
   private users: StaffClient;
 
+  /** Khởi tạo instance AuditService. */
   constructor(
     audit: Repository<ScheduleAuditLog> = AppDataSource.getRepository(ScheduleAuditLog),
     users: StaffClient = new UserServiceClient(),
@@ -31,6 +32,7 @@ export class AuditService {
     this.zones = zones;
   }
 
+  /** Xử lý tác vụ audit logs (AuditService). */
   async auditLogs(filters: {
     page?: number;
     limit?: number;
@@ -115,6 +117,7 @@ export class AuditService {
     return { items: enriched, total, page: p, limit: l, totalPages: Math.ceil(total / l) };
   }
 
+  /** Xử lý tác vụ audit stats (AuditService). */
   async auditStats(filters: { fromDate?: string; toDate?: string }) {
     const today = localDate(new Date());
     const weekStart = localDate(new Date(Date.now() - new Date().getDay() * 86400000));

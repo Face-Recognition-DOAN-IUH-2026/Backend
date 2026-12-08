@@ -11,6 +11,7 @@ import { configService } from './ConfigService';
 import { PaymentFinalization } from '../utils/fineCalculator';
 import { patronSummary } from '../utils/patron';
 
+/** Chuẩn hóa book code (ReturnService). */
 function normalizeBookCode(value: string) {
   return value
     .trim()
@@ -18,10 +19,12 @@ function normalizeBookCode(value: string) {
     .replace(/-/g, '')
     .replace(/\.0+$/, '');
 }
+/** Ghi nhận total (ReturnService). */
 function recordTotal(record: any): number {
   return (Number(record?.fineAmount) || 0) + (Number(record?.damageFee) || 0);
 }
 
+/** Ghi nhận overdue days (ReturnService). */
 function recordOverdueDays(record: any): number {
   if (!record?.returnAt || !record?.dueAt) return 0;
   return Math.max(0, Math.ceil((new Date(record.returnAt).getTime() - new Date(record.dueAt).getTime()) / (1000 * 60 * 60 * 24)));
@@ -30,10 +33,12 @@ function recordOverdueDays(record: any): number {
 export class ReturnService {
   private repo: BorrowRepository;
 
+  /** Khởi tạo instance ReturnService. */
   constructor() {
     this.repo = new BorrowRepository();
   }
 
+  /** Xử lý tác vụ maybe suspend card (ReturnService). */
   private async maybeSuspendCard(record: any) {
     try {
       const total = recordTotal(record);
@@ -48,6 +53,7 @@ export class ReturnService {
     }
   }
 
+  /** Xử lý trả sách by barcode (ReturnService). */
   async returnByBarcode(barcode: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
     const returnCondition = normalizeCondition(condition);
 
@@ -76,6 +82,7 @@ export class ReturnService {
     return serializeBorrowRecord(record);
   }
 
+  /** Xử lý trả sách by patron (ReturnService). */
   async returnByPatron(studentCode: string, barcodeOrIsbn: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
     const returnCondition = normalizeCondition(condition);
     const patron = patronSummary(await lookupPatronByStudentCode(studentCode));
@@ -133,6 +140,7 @@ export class ReturnService {
     return serializeBorrowRecord(record);
   }
 
+  /** Xử lý tác vụ batch return (ReturnService). */
   async batchReturn(studentCode: string, items: Array<{ barcode_or_isbn: string; condition?: string | null; note?: string | null; is_paid_immediately?: boolean; payment_method?: string }>, userId?: string | null, userEmail?: string | null) {
     const patron = patronSummary(await lookupPatronByStudentCode(studentCode));
     const results: Array<{ barcode_or_isbn: string; status: string; message: string }> = [];
@@ -224,6 +232,7 @@ export class ReturnService {
     return { results, ok, fail };
   }
 
+  /** Xử lý trả sách by id (ReturnService). */
   async returnById(recordId: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
     const returnCondition = normalizeCondition(condition);
     const record = await this.repo.getBorrowRecordById(recordId);

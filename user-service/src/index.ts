@@ -25,6 +25,7 @@ app.use('/permissions', permissionRoutes);
 
 app.use(errorHandler);
 
+/** Khởi chạy trong index. */
 async function start() {
   try {
     setupProcessErrorHandlers();

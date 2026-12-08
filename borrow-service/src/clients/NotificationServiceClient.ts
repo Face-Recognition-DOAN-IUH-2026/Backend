@@ -8,6 +8,7 @@ interface RequestOptions {
   timeout?: number;
 }
 
+/** Xử lý tác vụ request (NotificationServiceClient). */
 async function request(url: string, options: RequestOptions = {}): Promise<any> {
   const { method = 'GET', body, timeout = 5000 } = options;
   const controller = new AbortController();
@@ -36,6 +37,7 @@ async function request(url: string, options: RequestOptions = {}): Promise<any> 
 }
 
 export const notificationServiceClient = {
+  /** Gửi notification (NotificationServiceClient). */
   async sendNotification(input: {
     userId: string;
     type: string;

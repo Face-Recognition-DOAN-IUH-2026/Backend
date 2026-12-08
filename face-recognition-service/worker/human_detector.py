@@ -23,10 +23,12 @@ _net = None
 
 
 def _ensure_model_dir():
+    """Tạo thư mục lưu trữ mô hình MobileNet SSD nếu chưa tồn tại."""
     os.makedirs(MODEL_DIR, exist_ok=True)
 
 
 def _download(url: str, dst: str, label: str) -> bool:
+    """Tải tệp trọng số/cấu hình mô hình về đường dẫn dst."""
     try:
         logger.info("Downloading %s from %s ...", label, url)
         urllib.request.urlretrieve(url, dst)
@@ -38,6 +40,7 @@ def _download(url: str, dst: str, label: str) -> bool:
 
 
 def _init():
+    """Nạp mô hình MobileNet SSD (Caffe) lên CPU; tự tải nếu thiếu tệp."""
     global _net
     if _net is not None:
         return True
