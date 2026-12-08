@@ -27,16 +27,6 @@ router.use(internalAuth);
 const books = () => AppDataSource.getRepository(Book);
 const records = () => AppDataSource.getRepository(BorrowRecord);
 
-/**
- * @swagger
- * /borrow-internal/overdue:
- *   get:
- *     summary: List overdue borrows
- *     tags: [Borrow Internal]
- *     responses:
- *       200:
- *         description: List of overdue borrows
- */
 router.get('/overdue', async (_req: Request, res: Response) => {
   try {
     const overdue = await records().createQueryBuilder('record')
@@ -71,22 +61,6 @@ router.get('/overdue', async (_req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/due-soon:
- *   get:
- *     summary: List borrows due soon
- *     tags: [Borrow Internal]
- *     parameters:
- *       - in: query
- *         name: days_before
- *         schema:
- *           type: integer
- *           default: 3
- *     responses:
- *       200:
- *         description: List of due-soon borrows
- */
 router.get('/due-soon', async (req: Request, res: Response) => {
   try {
     const daysBefore = parseInt(req.query.days_before as string) || 3;
@@ -124,22 +98,6 @@ router.get('/due-soon', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/patron/{patronId}:
- *   get:
- *     summary: Get active borrows by patron ID
- *     tags: [Borrow Internal]
- *     parameters:
- *       - in: path
- *         name: patronId
- *         required: true
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: List of active borrows
- */
 router.get('/patron/:patronId', async (req: Request, res: Response) => {
   const { patronId } = req.params;
   try {
@@ -173,22 +131,6 @@ router.get('/patron/:patronId', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/patrons/:studentCode/history:
- *   get:
- *     summary: Get borrow history by student code (internal, no role check)
- *     tags: [Borrow Internal]
- *     parameters:
- *       - in: path
- *         name: studentCode
- *         required: true
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: Borrow history
- */
 router.get('/patrons/:studentCode/history', async (req: Request, res: Response) => {
   try {
     const raw = await lookupPatronByStudentCode(req.params.studentCode);
@@ -224,23 +166,6 @@ router.get('/patrons/:studentCode/history', async (req: Request, res: Response) 
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/patrons/id/:patronId/history:
- *   get:
- *     summary: Get borrow history by patron UUID (internal, no role check)
- *     tags: [Borrow Internal]
- *     parameters:
- *       - in: path
- *         name: patronId
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *     responses:
- *       200:
- *         description: Borrow history
- */
 router.get('/patrons/id/:patronId/history', async (req: Request, res: Response) => {
   try {
     const patron = await lookupPatronById(req.params.patronId);
@@ -280,21 +205,6 @@ router.get('/patrons/id/:patronId/history', async (req: Request, res: Response) 
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/shelves:
- *   get:
- *     summary: Get shelf layout
- *     tags: [Borrow Internal]
- *     parameters:
- *       - in: query
- *         name: book_id
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: Shelf layout grouped by location
- */
 router.get('/shelves', async (req: Request, res: Response) => {
   const { book_id } = req.query;
   try {
@@ -327,21 +237,6 @@ router.get('/shelves', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/books/search:
- *   get:
- *     summary: Search books (internal)
- *     tags: [Borrow Internal]
- *     parameters:
- *       - in: query
- *         name: query
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: Search results
- */
 router.get('/books/search', async (req: Request, res: Response) => {
   const { query } = req.query;
   try {
@@ -368,25 +263,6 @@ router.get('/books/search', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/books/lookup:
- *   get:
- *     summary: Lookup book by ISBN or query
- *     tags: [Borrow Internal]
- *     parameters:
- *       - in: query
- *         name: isbn
- *         schema:
- *           type: string
- *       - in: query
- *         name: query
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: Book lookup result
- */
 router.get('/books/lookup', async (req: Request, res: Response) => {
   const { isbn, query } = req.query;
   try {
@@ -444,26 +320,6 @@ router.get('/books/lookup', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/return:
- *   post:
- *     summary: Return book by barcode (internal)
- *     tags: [Borrow Internal]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [barcode]
- *             properties:
- *               barcode:
- *                 type: string
- *     responses:
- *       200:
- *         description: Return successful
- */
 router.post('/return', async (req: Request, res: Response) => {
   const { barcode } = req.body;
   try {
@@ -556,27 +412,6 @@ router.post('/return', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/renew:
- *   post:
- *     summary: Renew a borrow (internal)
- *     tags: [Borrow Internal]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [recordId]
- *             properties:
- *               recordId:
- *                 type: string
- *                 format: uuid
- *     responses:
- *       200:
- *         description: Renewal successful
- */
 router.post('/renew', async (req: Request, res: Response) => {
   const { recordId } = req.body;
   try {
@@ -633,40 +468,6 @@ router.post('/renew', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/books:
- *   post:
- *     summary: Create a new book
- *     tags: [Borrow Internal]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [isbn, title]
- *             properties:
- *               isbn:
- *                 type: string
- *               title:
- *                 type: string
- *               author:
- *                 type: string
- *               quantity:
- *                 type: integer
- *               shelf_location:
- *                 type: string
- *               categories:
- *                 type: string
- *               description:
- *                 type: string
- *               cover_url:
- *                 type: string
- *     responses:
- *       200:
- *         description: Book created
- */
 const quantitySchema = z.object({
   quantity: z.coerce.number().int().min(1).max(1000),
 });
@@ -732,32 +533,6 @@ router.post('/books', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/books/{book_id}/quantity:
- *   put:
- *     summary: Update book copy quantity (internal)
- *     tags: [Borrow Internal]
- *     parameters:
- *       - in: path
- *         name: book_id
- *         required: true
- *         schema:
- *           type: string
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [quantity]
- *             properties:
- *               quantity:
- *                 type: number
- *     responses:
- *       200:
- *         description: Quantity updated
- */
 router.put('/books/:book_id/quantity', async (req: Request, res: Response) => {
   try {
     const { book_id } = req.params;
@@ -817,16 +592,6 @@ router.put('/books/:book_id/quantity', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow-internal/active-borrowers:
- *   get:
- *     summary: List active borrowers (internal)
- *     tags: [Borrow Internal]
- *     responses:
- *       200:
- *         description: List of active borrowers
- */
 router.get('/active-borrowers', async (_req: Request, res: Response) => {
   try {
     const overdue = await records().createQueryBuilder('record')
@@ -859,35 +624,6 @@ router.get('/active-borrowers', async (_req: Request, res: Response) => {
   }
 });
 
-/**
- * @swagger
- * /borrow/internal/create:
- *   post:
- *     summary: Create borrow slip (internal, for AI agent)
- *     tags: [Borrow Internal]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [patronId, bookCopies]
- *             properties:
- *               patronId:
- *                 type: string
- *               bookCopies:
- *                 type: array
- *                 items:
- *                   type: object
- *                   properties:
- *                     bookCopyId:
- *                       type: string
- *                     dueDate:
- *                       type: string
- *     responses:
- *       200:
- *         description: Slip created
- */
 router.post('/create', async (req: Request, res: Response) => {
   try {
     const { patronId, bookCopies } = req.body;

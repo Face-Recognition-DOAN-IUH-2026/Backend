@@ -34,16 +34,6 @@ function requireInternalKeyOrStaff(req: AuthRequest, res: Response, next: NextFu
 
 const router = Router();
 
-/**
- * @swagger
- * /access/events:
- *   get:
- *     summary: SSE stream for real-time access events
- *     tags: [Access]
- *     responses:
- *       200:
- *         description: Event stream (text/event-stream)
- */
 router.get('/events', requireInternalKeyOrStaff, (_req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -52,22 +42,6 @@ router.get('/events', requireInternalKeyOrStaff, (_req, res) => {
   realtimeHub.addSseClient(res);
 });
 
-/**
- * @swagger
- * /access/recent:
- *   get:
- *     summary: Get recent access events
- *     tags: [Access]
- *     parameters:
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           default: 20
- *     responses:
- *       200:
- *         description: List of recent access events
- */
 router.get('/recent', requireInternalKeyOrStaff, async (req, res, next) => {
   try {
     res.json(await accessService.getRecent(Number(req.query.limit || 20)));
@@ -76,36 +50,6 @@ router.get('/recent', requireInternalKeyOrStaff, async (req, res, next) => {
   }
 });
 
-/**
- * @swagger
- * /access/logs:
- *   get:
- *     summary: Get access logs (filtered)
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: patron_id
- *         schema:
- *           type: string
- *       - in: query
- *         name: dateFrom
- *         schema:
- *           type: string
- *       - in: query
- *         name: dateTo
- *         schema:
- *           type: string
- *       - in: query
- *         name: limit
- *         schema:
- *           type: integer
- *           default: 200
- *     responses:
- *       200:
- *         description: List of access logs
- */
 router.get('/logs', auth, requireRole(['admin', 'staff']), async (req, res, next) => {
   try {
     res.json(await accessService.getLogs({
@@ -119,18 +63,6 @@ router.get('/logs', auth, requireRole(['admin', 'staff']), async (req, res, next
   }
 });
 
-/**
- * @swagger
- * /access/active:
- *   get:
- *     summary: Get currently active patrons
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: List of active patrons
- */
 router.get('/active', auth, requireRole(['admin', 'staff']), async (_req, res, next) => {
   try {
     res.json(await accessService.getActive());
@@ -139,24 +71,6 @@ router.get('/active', auth, requireRole(['admin', 'staff']), async (_req, res, n
   }
 });
 
-/**
- * @swagger
- * /access/frequency:
- *   get:
- *     summary: Get access frequency over time
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: days
- *         schema:
- *           type: integer
- *           default: 7
- *     responses:
- *       200:
- *         description: Access frequency data
- */
 router.get('/frequency', auth, requireRole(['admin', 'staff']), async (req, res, next) => {
   try {
     res.json(await accessService.getFrequency({
@@ -169,18 +83,6 @@ router.get('/frequency', auth, requireRole(['admin', 'staff']), async (req, res,
   }
 });
 
-/**
- * @swagger
- * /access/stats:
- *   get:
- *     summary: Get access statistics
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Access statistics
- */
 router.get('/stats', auth, requireRole(['admin', 'staff']), async (_req, res, next) => {
   try {
     res.json(await accessService.getStats());
@@ -207,42 +109,6 @@ router.get('/stats/hourly', auth, requireRole(['admin', 'staff']), async (req, r
   }
 });
 
-/**
- * @swagger
- * /access/test-broadcast:
- *   post:
- *     summary: Broadcast a manual test recognition event
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               camera_id:
- *                 type: string
- *                 default: kiosk
- *               status:
- *                 type: string
- *                 default: granted
- *               patron_id:
- *                 type: string
- *               student_code:
- *                 type: string
- *               full_name:
- *                 type: string
- *               access_type:
- *                 type: string
- *                 enum: [entry, exit]
- *               score:
- *                 type: number
- *     responses:
- *       200:
- *         description: Broadcast result
- */
 router.post('/test-broadcast', auth, requireRole(['admin', 'staff']), async (req, res, next) => {
   try {
     const body = z.object({
@@ -261,62 +127,6 @@ router.post('/test-broadcast', auth, requireRole(['admin', 'staff']), async (req
   }
 });
 
-/**
- * @swagger
- * /access/force-exit:
- *   post:
- *     summary: Force mark a patron as outside the library
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - patron_id
- *             properties:
- *               patron_id:
- *                 type: string
- *     responses:
- *       200:
- *         description: Patron marked as outside
- */
-/**
- * @swagger
- * /access/kiosk/presence:
- *   post:
- *     summary: Mark patron as present via Kiosk interaction
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - patron_id
- *               - student_code
- *               - device_id
- *             properties:
- *               patron_id:
- *                 type: string
- *               student_code:
- *                 type: string
- *               device_id:
- *                 type: string
- *     responses:
- *       200:
- *         description: Presence recorded
- *       400:
- *         description: Missing required fields
- *       403:
- *         description: Unknown kiosk device
- */
 router.post('/kiosk/presence', auth, requireRole(['admin', 'staff']), async (req, res, next) => {
   try {
     const body = z.object({
@@ -343,41 +153,6 @@ router.post('/kiosk/presence', auth, requireRole(['admin', 'staff']), async (req
   }
 });
 
-/**
- * @swagger
- * /access/kiosk/approval-request:
- *   post:
- *     summary: Create a kiosk approval request (when face recognition fails)
- *     tags: [Access]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - device_id
- *               - patron_id
- *               - student_code
- *             properties:
- *               device_id:
- *                 type: string
- *               patron_id:
- *                 type: string
- *               student_code:
- *                 type: string
- *               fail_image_url:
- *                 type: string
- *               isbns:
- *                 type: string
- *     responses:
- *       201:
- *         description: Approval request created
- *       400:
- *         description: Validation error
- *       403:
- *         description: Unknown kiosk device
- */
 router.post('/kiosk/approval-request', async (req, res, next) => {
   try {
     const body = z.object({
@@ -411,18 +186,6 @@ router.post('/kiosk/approval-request', async (req, res, next) => {
   }
 });
 
-/**
- * @swagger
- * /access/kiosk/approval-requests/pending:
- *   get:
- *     summary: Get pending approval requests for staff dashboard
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: List of pending requests
- */
 router.get('/kiosk/approval-requests/pending', auth, requireRole(['admin', 'staff']), async (_req, res, next) => {
   try {
     res.json(await accessService.getPendingApprovalRequests());
@@ -431,24 +194,6 @@ router.get('/kiosk/approval-requests/pending', auth, requireRole(['admin', 'staf
   }
 });
 
-/**
- * @swagger
- * /access/kiosk/approval-requests/{code}:
- *   get:
- *     summary: Get approval request status (polled by kiosk)
- *     tags: [Access]
- *     parameters:
- *       - in: path
- *         name: code
- *         required: true
- *         schema:
- *           type: string
- *     responses:
- *       200:
- *         description: Approval request status
- *       404:
- *         description: Not found
- */
 router.get('/kiosk/approval-requests/:code', async (req, res, next) => {
   try {
     const result = await accessService.getApprovalRequest(req.params.code);
@@ -458,35 +203,6 @@ router.get('/kiosk/approval-requests/:code', async (req, res, next) => {
   }
 });
 
-/**
- * @swagger
- * /access/kiosk/approval-requests/{code}/approve:
- *   post:
- *     summary: Approve a kiosk approval request
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: code
- *         required: true
- *         schema:
- *           type: string
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - approved_by
- *             properties:
- *               approved_by:
- *                 type: string
- *     responses:
- *       200:
- *         description: Request approved
- */
 router.post('/kiosk/approval-requests/:code/approve', auth, requireRole(['admin', 'staff']), async (req, res, next) => {
   try {
     const body = z.object({ approved_by: z.string().min(1) }).parse(req.body || {});
@@ -497,37 +213,6 @@ router.post('/kiosk/approval-requests/:code/approve', auth, requireRole(['admin'
   }
 });
 
-/**
- * @swagger
- * /access/kiosk/approval-requests/{code}/reject:
- *   post:
- *     summary: Reject a kiosk approval request
- *     tags: [Access]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: code
- *         required: true
- *         schema:
- *           type: string
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - approved_by
- *             properties:
- *               approved_by:
- *                 type: string
- *               reason:
- *                 type: string
- *     responses:
- *       200:
- *         description: Request rejected
- */
 router.post('/kiosk/approval-requests/:code/reject', auth, requireRole(['admin', 'staff']), async (req, res, next) => {
   try {
     const body = z.object({ approved_by: z.string().min(1), reason: z.string().optional() }).parse(req.body || {});

@@ -65,7 +65,6 @@ docker compose up -d --build
 ```powershell
 docker compose ps
 curl http://localhost/healthz
-curl http://localhost/openapi.json
 ```
 
 Docker build các TypeScript services trong quá trình image build. Để chạy local dev ngoài Docker, chạy `npm install && npm run build` trong từng service.
@@ -75,15 +74,12 @@ Docker build các TypeScript services trong quá trình image build. Để chạ
 | Service | URL | Ghi chú |
 | --- | --- | --- |
 | API Gateway | http://localhost | Entry point công cộng |
-| API Docs | http://localhost/docs | OpenAPI docs (face-recognition) |
-| OpenAPI JSON | http://localhost/openapi.json | OpenAPI schema |
 | MinIO Console | http://localhost:9001 | `minioadmin / minioadmin` |
 | RabbitMQ UI | http://localhost:15672 | `guest / guest` |
 
 ## Smoke tests
 
 - `GET /healthz`
-- `GET /openapi.json`
 - `POST /auth/login`
 - `POST /api/auth/face-login`
 - `POST /api/face/enroll-batch`
