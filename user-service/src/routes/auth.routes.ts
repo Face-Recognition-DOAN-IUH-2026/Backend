@@ -25,12 +25,4 @@ router.post('/verify-reset-code', (req, res) => authController.verifyResetCode(r
 
 router.post('/reset-password', (req, res) => authController.resetPassword(req, res));
 
-router.post('/verify-email', (req, res) => authController.verifyEmail(req, res));
-
-router.post('/resend-verification', (req, res) => authController.resendVerification(req, res));
-
-router.post('/correct-email/request-otp', (req, res) => authController.requestEmailCorrection(req, res));
-
-router.post('/correct-email/verify', (req, res) => authController.verifyEmailCorrection(req, res));
-
 export default router;
