@@ -443,36 +443,6 @@ router.delete('/templates/:id', requireDynamicPermission('schedules', 'delete'),
 }));
 /**
  * @swagger
- * /schedules/generate-from-template:
- *   post:
- *     summary: Generate assignments from templates
- *     tags: [Schedule]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               from:
- *                 type: string
- *                 format: date
- *               to:
- *                 type: string
- *                 format: date
- *     responses:
- *       200:
- *         description: Assignments generated
- */
-router.post('/generate-from-template', requireDynamicPermission('schedules', 'create'), asyncHandler(async (req, res) => {
-  const { from, to } = rangeSchema.parse(req.body);
-  res.json(await scheduleService.generateFromTemplate(req.user!.userId, from, to));
-}));
-
-/**
- * @swagger
  * /schedules/assignments:
  *   get:
  *     summary: List assignments

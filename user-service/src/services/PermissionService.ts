@@ -13,7 +13,7 @@ const REDIS_CUSTOM_ROLES_KEY = 'rbac:custom_roles';
 const SYSTEM_ROLES = new Set(['admin', 'staff', 'patron', 'user']);
 const CORE_MATRIX_ROLES = ['admin', 'staff', 'patron'];
 
-/** Xử lý tác vụ default resource crud (PermissionService). */
+/** Tạo đối tượng quyền CRUD mặc định cho một tài nguyên, tùy chọn chỉ cho phép đọc. */
 function defaultResourceCrud(readOnly = false) {
   return {
     create: false,
@@ -28,7 +28,7 @@ function defaultResourceCrud(readOnly = false) {
 export class PermissionService {
   private tablesEnsured = false;
 
-  /** Lấy thông tin data source (PermissionService). */
+  /** Lấy đối tượng kết nối cơ sở dữ liệu TypeORM nếu đã được khởi tạo. */
   private getDataSource(): { isInitialized?: boolean; query: (sql: string, params?: any[]) => Promise<any> } | null {
     try {
       const mod = require('../data-source');
@@ -38,7 +38,7 @@ export class PermissionService {
     }
   }
 
-  /** Kiểm tra trạng thái redis usable (PermissionService). */
+  /** Kiểm tra kết nối Redis hiện tại có sẵn sàng để đọc/ghi dữ liệu phân quyền hay không. */
   private isRedisUsable(): boolean {
     if (!redis) return false;
     const status = (redis as any).status;
@@ -49,7 +49,7 @@ export class PermissionService {
     return true;
   }
 
-  /** Đảm bảo tables (PermissionService). */
+  /** Đảm bảo các bảng lưu cấu hình phân quyền RBAC đã tồn tại trong PostgreSQL. */
   private async ensureTables(): Promise<boolean> {
     const ds = this.getDataSource();
     if (!ds || !ds.isInitialized) {
@@ -82,7 +82,7 @@ export class PermissionService {
     }
   }
 
-  /** Lấy thông tin custom role keys (PermissionService). */
+  /** Lấy danh sách mã các vai trò tùy chỉnh từ Redis, kết hợp đồng bộ bổ sung từ PostgreSQL. */
   async getCustomRoleKeys(): Promise<string[]> {
     const found = new Set<string>();
 
@@ -127,7 +127,7 @@ export class PermissionService {
     return Array.from(found);
   }
 
-  /** Kiểm tra trạng thái valid role (PermissionService). */
+  /** Kiểm tra mã vai trò có thuộc nhóm vai trò hệ thống hoặc vai trò tùy chỉnh hợp lệ hay không. */
   async isValidRole(role: string): Promise<boolean> {
     const normalized = (role || '').trim().toLowerCase();
     if (!normalized) return false;

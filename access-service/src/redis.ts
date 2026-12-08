@@ -4,12 +4,12 @@ import { ACTIVE_CAMERA_IDS } from './contracts';
 
 let redisClient: Redis | null = null;
 
-/** Lấy thông tin redis client (redis). */
+/** Khởi tạo (hoặc tái sử dụng) kết nối Redis singleton với cơ chế retry backoff. */
 export function getRedisClient(): Redis {
   if (!redisClient) {
     redisClient = new Redis(config.redisUrl, {
       maxRetriesPerRequest: 3,
-      /** Xử lý tác vụ retry strategy (redis). */
+      /** Tính thời gian chờ (ms) trước khi thử kết nối lại Redis, tăng tuyến tính tối đa 2000ms. */
       retryStrategy(times: number) {
         const delay = Math.min(times * 50, 2000);
         return delay;
@@ -27,14 +27,14 @@ export function getRedisClient(): Redis {
   return redisClient;
 }
 
-/** Xử lý tác vụ store frame (redis). */
+/** Lưu tạm dữ liệu ảnh frame vào Redis với thời gian hết hạn mặc định là 5 giây. */
 export async function storeFrame(frameId: string, imageData: Buffer, ttlSeconds: number = 5): Promise<void> {
   const client = getRedisClient();
   const key = `temp_frame:${frameId}`;
   await client.setex(key, ttlSeconds, imageData);
 }
 
-/** Lấy thông tin frame (redis). */
+/** Đọc dữ liệu ảnh frame tạm từ Redis theo mã frame, trả về Buffer hoặc null nếu đã hết hạn. */
 export async function getFrame(frameId: string): Promise<Buffer | null> {
   const client = getRedisClient();
   const key = `temp_frame:${frameId}`;
@@ -42,7 +42,7 @@ export async function getFrame(frameId: string): Promise<Buffer | null> {
   return data ? Buffer.from(data) : null;
 }
 
-/** Xóa frame (redis). */
+/** Xóa dữ liệu ảnh frame tạm khỏi Redis theo mã frame. */
 export async function deleteFrame(frameId: string): Promise<void> {
   const client = getRedisClient();
   const key = `temp_frame:${frameId}`;
@@ -51,7 +51,7 @@ export async function deleteFrame(frameId: string): Promise<void> {
 
 export const ACCESS_COUNTER_TTL_SECONDS = 48 * 3600;
 
-/** Xử lý tác vụ access counter date bucket (redis). */
+/** Tạo chuỗi ngày dạng YYYY-MM-DD dùng làm bucket cho bộ đếm sự kiện truy cập trong Redis. */
 export function accessCounterDateBucket(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -59,12 +59,12 @@ export function accessCounterDateBucket(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Xử lý tác vụ access counter key (redis). */
+/** Tạo Redis key cho bộ đếm sự kiện truy cập theo ngày, mã camera và trạng thái. */
 export function accessCounterKey(dateBucket: string, cameraId: string, status: string): string {
   return `access:counters:${dateBucket}:${cameraId}:${status}`;
 }
 
-/** Xử lý tác vụ increment access counter (redis). */
+/** Tăng bộ đếm sự kiện truy cập (spoof/no_match) trong Redis và gia hạn TTL 48 giờ. */
 export async function incrementAccessCounter(input: {
   dateBucket?: string;
   cameraId: string;
@@ -77,7 +77,7 @@ export async function incrementAccessCounter(input: {
   return count;
 }
 
-/** Lấy thông tin access counters (redis). */
+/** Tổng hợp số lượt giả mạo (spoof) và không khớp khuôn mặt (no_match) trên tất cả camera trong ngày từ Redis. */
 export async function getAccessCounters(dateBucket?: string): Promise<{ spoof: number; no_match: number }> {
   const client = getRedisClient();
   const day = dateBucket || accessCounterDateBucket();

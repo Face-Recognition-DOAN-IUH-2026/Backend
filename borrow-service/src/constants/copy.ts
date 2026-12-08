@@ -24,7 +24,7 @@ export const COPY_STATUS_LABELS: Record<CopyStatus, string> = {
 export const DEFAULT_CONDITION: CopyCondition = 'good';
 export const DEFAULT_COPY_STATUS: CopyStatus = 'available';
 
-/** Chuẩn hóa condition (copy). */
+/** Chuẩn hóa mã tình trạng bản sao sách, mặc định là `good` nếu đầu vào rỗng và ném lỗi 400 nếu không hợp lệ. */
 export function normalizeCondition(input?: string | null): CopyCondition {
   if (input === undefined || input === null || String(input).trim() === '') return DEFAULT_CONDITION;
   const value = String(input).trim().toLowerCase();
@@ -32,7 +32,7 @@ export function normalizeCondition(input?: string | null): CopyCondition {
   throw new HttpError(400, `Tình trạng bản sao không hợp lệ: ${input}`, 'INVALID_COPY_CONDITION');
 }
 
-/** Chuẩn hóa copy status (copy). */
+/** Chuẩn hóa mã trạng thái bản sao sách, mặc định là `available` nếu đầu vào rỗng và ném lỗi 400 nếu không hợp lệ. */
 export function normalizeCopyStatus(input?: string | null): CopyStatus {
   if (input === undefined || input === null || String(input).trim() === '') return DEFAULT_COPY_STATUS;
   const value = String(input).trim().toLowerCase();

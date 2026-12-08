@@ -12,7 +12,7 @@ export interface CreateNotificationInput {
 }
 
 export class NotificationService {
-  /** Tạo mới trong NotificationService. */
+  /** Tạo và lưu một thông báo mới cho người dùng vào cơ sở dữ liệu. */
   async create(input: CreateNotificationInput): Promise<Notification> {
     const entity = repo().create({
       userId: input.userId,
@@ -24,7 +24,7 @@ export class NotificationService {
     return repo().save(entity);
   }
 
-  /** Tạo mới many (NotificationService). */
+  /** Tạo và lưu hàng loạt thông báo cho nhiều người dùng cùng lúc. */
   async createMany(inputs: CreateNotificationInput[]): Promise<Notification[]> {
     const entities = inputs.map((input) =>
       repo().create({
@@ -38,7 +38,7 @@ export class NotificationService {
     return repo().save(entities);
   }
 
-  /** Liệt kê danh sách trong NotificationService. */
+  /** Lấy danh sách thông báo của người dùng có phân trang, hỗ trợ lọc chỉ thông báo chưa đọc và trả về tổng số chưa đọc. */
   async list(userId: string, options: { unreadOnly?: boolean; skip?: number; limit?: number } = {}): Promise<{ items: Notification[]; total: number; unread: number }> {
     const { unreadOnly = false, skip = 0, limit = 20 } = options;
 
@@ -57,12 +57,12 @@ export class NotificationService {
     return { items, total, unread };
   }
 
-  /** Lấy thông tin unread count (NotificationService). */
+  /** Đếm số lượng thông báo chưa đọc hiện tại của một người dùng. */
   async getUnreadCount(userId: string): Promise<number> {
     return repo().count({ where: { userId, isRead: false } });
   }
 
-  /** Xử lý tác vụ mark as read (NotificationService). */
+  /** Đánh dấu một thông báo cụ thể của người dùng là đã đọc và ghi nhận thời gian đọc. */
   async markAsRead(id: string, userId: string): Promise<Notification | null> {
     const entity = await repo().findOne({ where: { id, userId } });
     if (!entity || entity.isRead) return entity;
@@ -71,7 +71,7 @@ export class NotificationService {
     return repo().save(entity);
   }
 
-  /** Xử lý tác vụ mark all as read (NotificationService). */
+  /** Đánh dấu toàn bộ thông báo chưa đọc của người dùng là đã đọc và trả về số bản ghi được cập nhật. */
   async markAllAsRead(userId: string): Promise<number> {
     const result = await repo()
       .createQueryBuilder()
@@ -82,12 +82,12 @@ export class NotificationService {
     return result.affected || 0;
   }
 
-  /** Tìm kiếm by id (NotificationService). */
+  /** Tìm kiếm một thông báo theo ID, trả về null nếu không tồn tại. */
   async findById(id: string): Promise<Notification | null> {
     return repo().findOne({ where: { id } });
   }
 
-  /** Xóa older than (NotificationService). */
+  /** Xóa các thông báo của người dùng cũ hơn số ngày chỉ định và trả về số bản ghi đã xóa. */
   async deleteOlderThan(userId: string, days: number): Promise<number> {
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - days);

@@ -17,7 +17,7 @@ export interface ToolDef {
   description: string;
   func: (...args: any[]) => Promise<ToolResult>;
   injectUserId?: boolean;
-  /** JSON Schema for the arguments the model may supply (OpenAI `tools[].function.parameters`). */
+  /** Lược đồ JSON quy định các tham số đầu vào mà mô hình AI được phép truyền cho tool. */
   parameters: ToolParameters;
 }
 
@@ -32,7 +32,7 @@ export interface OpenAITool {
 
 const getLibraryHours = async (): Promise<ToolResult> => getHoursFn();
 
-/** No model-suppliable arguments at all (server decides everything). */
+/** Lược đồ rỗng không nhận tham số từ mô hình AI; toàn bộ ngữ cảnh người dùng do server tự tiêm. */
 const NO_ARGS: ToolParameters = { type: 'object', properties: {}, required: [], additionalProperties: false };
 
 const patronBase: ToolDef[] = [
@@ -153,7 +153,7 @@ export const adminToolDefs: ToolDef[] = [
   },
 ];
 
-/** Lấy thông tin tool defs for role (registry). */
+/** Trả về danh sách định nghĩa tool AI được phép sử dụng tương ứng với vai trò người dùng. */
 export function getToolDefsForRole(role: string): ToolDef[] {
   switch (role) {
     case 'patron': return patronToolDefs;

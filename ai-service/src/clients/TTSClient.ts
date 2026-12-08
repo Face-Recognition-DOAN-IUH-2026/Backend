@@ -14,7 +14,7 @@ export class TTSClient {
     this.mockMode = config.tts?.provider === 'mock' || !config.tts?.apiKey;
   }
 
-  /** Xử lý tác vụ synthesize speech (TTSClient). */
+  /** Chuyển đổi văn bản thành dữ liệu âm thanh base64 và danh sách viseme theo chế độ giả lập hoặc dịch vụ TTS thực tế. */
   async synthesizeSpeech(text: string): Promise<TTSResult> {
     if (this.mockMode) {
       return this.mockSynthesize(text);
@@ -23,7 +23,7 @@ export class TTSClient {
     return this.realSynthesize(text);
   }
 
-  /** Xử lý tác vụ mock synthesize (TTSClient). */
+  /** Tạo dữ liệu âm thanh WAV sóng sin và danh sách viseme giả lập dựa trên độ dài văn bản đầu vào. */
   private async mockSynthesize(text: string): Promise<TTSResult> {
     const durationMs = Math.max(500, text.length * 100);
     const visemes = this.generateMockVisemes(text, durationMs);
@@ -36,14 +36,14 @@ export class TTSClient {
     };
   }
 
-  /** Xử lý tác vụ real synthesize (TTSClient). */
+  /** Điểm mở rộng gọi dịch vụ TTS thực tế, hiện tại tạm thời ủy quyền về `mockSynthesize`. */
   private async realSynthesize(text: string): Promise<TTSResult> {
     // TODO: Implement real TTS integration (Azure TTS, ElevenLabs, or NVIDIA NIM TTS)
     // For now, fall back to mock
     return this.mockSynthesize(text);
   }
 
-  /** Sinh dữ liệu mock visemes (TTSClient). */
+  /** Sinh danh sách các mốc thời gian và mã khẩu hình (viseme) giả lập dựa trên số âm tiết ước lượng của văn bản. */
   private generateMockVisemes(text: string, durationMs: number): Array<{ time: number; value: number }> {
     const visemes: Array<{ time: number; value: number }> = [];
     const syllableCount = Math.max(1, Math.ceil(text.length / 3));
@@ -59,7 +59,7 @@ export class TTSClient {
     return visemes;
   }
 
-  /** Sinh dữ liệu mock audio (TTSClient). */
+  /** Tạo bộ đệm âm thanh WAV đơn kênh 22050 Hz chứa sóng sin 440 Hz và mã hóa thành chuỗi base64. */
   private generateMockAudio(durationMs: number): string {
     // Generate a simple sine wave as mock audio (WAV format)
     const sampleRate = 22050;

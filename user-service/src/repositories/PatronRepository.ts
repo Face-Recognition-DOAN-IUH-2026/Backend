@@ -2,7 +2,7 @@ import { User } from '../entities/User.entity';
 import { UserRepository, USER_SELECT_COLUMNS } from './UserRepository';
 
 export class PatronRepository extends UserRepository {
-  /** Tìm kiếm patrons (PatronRepository). */
+  /** Tìm kiếm và phân trang danh sách độc giả (role `patron`) theo từ khóa tên/MSSV/số thẻ và trạng thái. */
   async findPatrons(options?: {
     query?: string;
     status?: string;
@@ -32,7 +32,7 @@ export class PatronRepository extends UserRepository {
       .getManyAndCount();
   }
 
-  /** Lấy thông tin active patrons (PatronRepository). */
+  /** Lấy danh sách độc giả đang hoạt động và hiện có mặt bên trong thư viện. */
   async getActivePatrons(): Promise<User[]> {
     return this.repo
       .createQueryBuilder('user')
@@ -43,19 +43,19 @@ export class PatronRepository extends UserRepository {
       .getMany();
   }
 
-  /** Đếm số lượng active patrons (PatronRepository). */
+  /** Đếm tổng số độc giả có tài khoản đang ở trạng thái hoạt động `active`. */
   async countActivePatrons(): Promise<number> {
     return this.repo.count({ where: { role: 'patron', status: 'active' } });
   }
 
-  /** Đếm số lượng active inside (PatronRepository). */
+  /** Đếm số lượng độc giả đang hoạt động và hiện đang ở bên trong thư viện. */
   async countActiveInside(): Promise<number> {
     return this.repo.count({
       where: { role: 'patron', currentStatus: 'inside', status: 'active' },
     });
   }
 
-  /** Cập nhật current status (PatronRepository). */
+  /** Cập nhật trạng thái ra/vào hiện tại cùng thời điểm và camera ghi nhận lần vào gần nhất của độc giả. */
   async updateCurrentStatus(
     id: string,
     status: string,

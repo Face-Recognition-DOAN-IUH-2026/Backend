@@ -1,7 +1,7 @@
 import { accessClient, borrowClient, scheduleClient, notificationClient, userClient } from '../clients/serviceClients';
 import { toUtcDateStr } from '../../../shared/utils/date';
 
-/** Xử lý tác vụ daily stats report (dailyStatsReport). */
+/** Tổng hợp số liệu lưu lượng ra vào, mượn trả, nhân viên trực và đầu sách trong ngày rồi gửi báo cáo thống kê cho quản trị viên hoặc nhân viên. */
 export async function dailyStatsReport(config: Record<string, any>): Promise<any> {
   const today = toUtcDateStr();
 

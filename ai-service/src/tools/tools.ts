@@ -2,7 +2,7 @@ import axios from 'axios';
 import { config } from '../config';
 import { getServiceToken } from '../../../shared/auth';
 
-/** Lấy thông tin internal headers (tools). */
+/** Tạo header xác thực nội bộ chứa service JWT để ai-service gọi sang các microservice khác. */
 function getInternalHeaders() {
   return {
     'Authorization': `Bearer ${getServiceToken('ai-service', config.serviceJwtSecret)}`,
@@ -16,7 +16,7 @@ export interface ToolResult {
   error?: string;
 }
 
-/** Xử lý tác vụ safe get (tools). */
+/** Gửi yêu cầu GET nội bộ có gắn service token và timeout 10 giây, chuẩn hóa kết quả trả về dạng ToolResult. */
 async function safeGet<T>(url: string): Promise<ToolResult> {
   try {
     const response = await axios.get<T>(url, {
@@ -34,25 +34,25 @@ async function safeGet<T>(url: string): Promise<ToolResult> {
 
 // ==================== Base tool functions (shared) ====================
 
-/** Tìm kiếm books (tools). */
+/** Tìm kiếm sách trong thư viện theo tên sách, tác giả hoặc từ khóa qua borrow-service. */
 export async function searchBooks(query: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/books/search?query=${encodeURIComponent(query)}`;
   return safeGet<any>(url);
 }
 
-/** Lấy thông tin shelf location (tools). */
+/** Tra cứu vị trí kệ sách (tầng, kệ, mặt) của một đầu sách theo mã sách hoặc ISBN. */
 export async function getShelfLocation(bookId: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/shelves?book_id=${encodeURIComponent(bookId)}`;
   return safeGet<any>(url);
 }
 
-/** Xử lý tác vụ lookup book (tools). */
+/** Tra cứu thông tin chi tiết của một đầu sách theo mã ISBN hoặc tên sách. */
 export async function lookupBook(isbnOrQuery: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/books/lookup?isbn=${encodeURIComponent(isbnOrQuery)}`;
   return safeGet<any>(url);
 }
 
-/** Lấy thông tin library hours (tools). */
+/** Lấy lịch mở cửa thư viện trong tuần từ schedule-service, tự động suy luận từ ca trực hoặc dùng giờ chuẩn mặc định nếu dịch vụ không khả dụng. */
 export async function getLibraryHours(): Promise<ToolResult> {
   const url = `${config.scheduleServiceUrl}/schedules/internal/library-hours`;
   const result = await safeGet<any>(url);
@@ -106,19 +106,19 @@ export async function getLibraryHours(): Promise<ToolResult> {
 
 // ==================== Patron data — server-scoped (safe for patron tools) ====================
 
-/** Lấy thông tin my patron info (tools). */
+/** Lấy thông tin hồ sơ thẻ thư viện của chính độc giả đang đăng nhập từ user-service. */
 export async function getMyPatronInfo(userId: string): Promise<ToolResult> {
   const url = `${config.userServiceUrl}/internal/patrons/${encodeURIComponent(userId)}`;
   return safeGet<any>(url);
 }
 
-/** Lấy thông tin my borrows (tools). */
+/** Lấy danh sách các cuốn sách mà chính độc giả đang đăng nhập hiện đang mượn. */
 export async function getMyBorrows(userId: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patron/${encodeURIComponent(userId)}`;
   return safeGet<any>(url);
 }
 
-/** Lấy thông tin my history (tools). */
+/** Lấy lịch sử mượn trả sách của chính độc giả đang đăng nhập. */
 export async function getMyHistory(userId: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patrons/id/${encodeURIComponent(userId)}/history`;
   return safeGet<any>(url);
@@ -126,19 +126,19 @@ export async function getMyHistory(userId: string): Promise<ToolResult> {
 
 // ==================== Staff/Admin patron lookup (takes ID from AI, server validates) ====================
 
-/** Lấy thông tin patron info by id (tools). */
+/** Tra cứu thông tin hồ sơ độc giả theo mã độc giả hoặc mã sinh viên dành cho nhân viên và quản trị viên. */
 export async function getPatronInfoById(id: string): Promise<ToolResult> {
   const url = `${config.userServiceUrl}/internal/patrons/${encodeURIComponent(id)}`;
   return safeGet<any>(url);
 }
 
-/** Lấy thông tin patron borrows by id (tools). */
+/** Tra cứu danh sách sách đang mượn của một độc giả bất kỳ theo mã độc giả hoặc mã sinh viên. */
 export async function getPatronBorrowsById(id: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patron/${encodeURIComponent(id)}`;
   return safeGet<any>(url);
 }
 
-/** Lấy thông tin patron history by id (tools). */
+/** Tra cứu lịch sử mượn trả sách của một độc giả bất kỳ theo mã độc giả hoặc mã sinh viên. */
 export async function getPatronHistoryById(id: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patrons/id/${encodeURIComponent(id)}/history`;
   return safeGet<any>(url);
@@ -146,13 +146,13 @@ export async function getPatronHistoryById(id: string): Promise<ToolResult> {
 
 // ==================== Staff/Admin admin tools ====================
 
-/** Lấy thông tin overdue borrows (tools). */
+/** Lấy danh sách toàn bộ các lượt mượn sách đang quá hạn trả trong hệ thống. */
 export async function getOverdueBorrows(): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/overdue`;
   return safeGet<any>(url);
 }
 
-/** Lấy thông tin schedule today (tools). */
+/** Lấy danh sách ca trực hôm nay (lọc theo nhân viên nếu có staffId) và sắp xếp theo giờ bắt đầu ca. */
 export async function getScheduleToday(staffId?: string): Promise<ToolResult> {
   const url = staffId
     ? `${config.scheduleServiceUrl}/schedules/internal/today?staffId=${encodeURIComponent(staffId)}`
@@ -178,7 +178,7 @@ export async function getScheduleToday(staffId?: string): Promise<ToolResult> {
   return result;
 }
 
-/** Xử lý tác vụ recommend books (tools). */
+/** Phân tích thể loại và tác giả từ lịch sử mượn của độc giả để gợi ý các đầu sách phù hợp. */
 export async function recommendBooks(userId: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patrons/id/${encodeURIComponent(userId)}/history`;
   const historyRes = await safeGet<any[]>(url);
@@ -204,7 +204,7 @@ export async function recommendBooks(userId: string): Promise<ToolResult> {
   };
 }
 
-/** Lấy thông tin operations summary (tools). */
+/** Tổng hợp số liệu vận hành thư viện trong ngày gồm số độc giả đang ở trong thư viện, lượt vào/ra và số lượt mượn quá hạn. */
 export async function getOperationsSummary(): Promise<ToolResult> {
   try {
     const accessStatsUrl = `${config.accessServiceUrl}/internal/access/stats`;

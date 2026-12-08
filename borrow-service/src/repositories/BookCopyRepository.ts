@@ -15,7 +15,7 @@ export class BookCopyRepository {
   private copies: Repository<BookCopy>;
   private books: Repository<Book>;
 
-  /** Khởi tạo instance BookCopyRepository. */
+  /** Khởi tạo repository thao tác với bảng bản sao sách và đầu sách. */
   constructor(
     copies: Repository<BookCopy> = AppDataSource.getRepository(BookCopy),
     books: Repository<Book> = AppDataSource.getRepository(Book),
@@ -24,12 +24,12 @@ export class BookCopyRepository {
     this.books = books;
   }
 
-  /** Chuẩn hóa code (BookCopyRepository). */
+  /** Loại bỏ khoảng trắng và dấu gạch ngang khỏi mã barcode/ISBN. */
   private normalizeCode(code: string) {
     return code.replace(/[\s-]+/g, '').trim();
   }
 
-  /** Lấy thông tin copy by barcode (BookCopyRepository). */
+  /** Tìm bản sao sách theo mã barcode (bỏ qua dấu gạch ngang, khoảng trắng và chữ hoa/thường), kèm thông tin đầu sách. */
   getCopyByBarcode(barcode: string) {
     const cleaned = this.normalizeCode(barcode).toLowerCase();
     return this.copies.createQueryBuilder('copy')
@@ -38,19 +38,19 @@ export class BookCopyRepository {
       .getOne();
   }
 
-  /** Lấy thông tin copy by id (BookCopyRepository). */
+  /** Tìm bản sao sách theo mã định danh, kèm thông tin đầu sách. */
   getCopyById(id: string) {
     return this.copies.findOne({ where: { id }, relations: { book: true } });
   }
 
-  /** Lấy thông tin copies by ids (BookCopyRepository). */
+  /** Lấy danh sách bản sao sách theo tập hợp mã định danh và trả về Map ánh xạ từ id sang bản sao kèm đầu sách. */
   async getCopiesByIds(ids: string[]): Promise<Map<string, BookCopy & { book: Book }>> {
     if (!ids.length) return new Map();
     const copies = await this.copies.find({ where: { id: In(ids) }, relations: { book: true } });
     return new Map(copies.map(c => [c.id, c as BookCopy & { book: Book }]));
   }
 
-  /** Lấy thông tin available copy (BookCopyRepository). */
+  /** Tìm một bản sao đang sẵn sàng cho mượn (trạng thái `available`, không bị mất) của đầu sách, ưu tiên bản cũ nhất. */
   async getAvailableCopy(bookId: string) {
     return this.copies.findOne({
       where: { bookId, isAvailable: true, status: DEFAULT_COPY_STATUS, condition: Not('lost' as CopyCondition) },
@@ -58,7 +58,7 @@ export class BookCopyRepository {
     });
   }
 
-  /** Tạo mới copy (BookCopyRepository). */
+  /** Tạo mới một bản sao sách với mã barcode đã chuẩn hóa, vị trí kệ và tình trạng/trạng thái mặc định. */
   async createCopy(
     bookId: string,
     barcode: string,
@@ -78,12 +78,12 @@ export class BookCopyRepository {
     return this.copies.save(copy);
   }
 
-  /** Liệt kê danh sách copies by book (BookCopyRepository). */
+  /** Liệt kê toàn bộ bản sao của một đầu sách, sắp xếp theo mã barcode tăng dần. */
   listCopiesByBook(bookId: string) {
     return this.copies.find({ where: { bookId }, order: { barcode: 'ASC' } });
   }
 
-  /** Cập nhật copy (BookCopyRepository). */
+  /** Cập nhật tình trạng, trạng thái, vị trí kệ hoặc barcode của bản sao và tự động đồng bộ cờ `isAvailable`. */
   async updateCopy(id: string, fields: { condition?: string; status?: string; shelfLocation?: string | null; barcode?: string }) {
     const copy = await this.copies.findOne({ where: { id } });
     if (!copy) return null;
@@ -104,7 +104,7 @@ export class BookCopyRepository {
     return this.copies.save(copy);
   }
 
-  /** Tạo mới copies batch with skip (BookCopyRepository). */
+  /** Nhập hàng loạt bản sao cho một đầu sách, tự động bỏ qua các mã barcode đã tồn tại trong hệ thống. */
   async createCopiesBatchWithSkip(bookId: string, barcodes: string[], shelfLocation?: string | null) {
     const normalized = [...new Set(barcodes.map(b => this.normalizeCode(b)))];
 
@@ -134,7 +134,7 @@ export class BookCopyRepository {
     return this.copies.save(newCopies);
   }
 
-  /** Thiết lập copy available (BookCopyRepository). */
+  /** Cập nhật trạng thái sẵn sàng cho bản sao và đồng bộ lại cờ `isAvailable` của đầu sách tương ứng. */
   async setCopyAvailable(copy: BookCopy, isAvailable: boolean) {
     copy.isAvailable = isAvailable;
     copy.updatedAt = new Date();
@@ -148,20 +148,20 @@ export class BookCopyRepository {
     }
   }
 
-  /** Đếm số lượng copies (BookCopyRepository). */
+  /** Đếm tổng số bản sao (hoặc chỉ các bản sao đang sẵn sàng) của một đầu sách. */
   async countCopies(bookId: string, availableOnly = false) {
     const where: any = { bookId };
     if (availableOnly) where.isAvailable = true;
     return this.copies.count({ where });
   }
 
-  /** Lấy thông tin copy barcodes by book id (BookCopyRepository). */
+  /** Lấy danh sách mã barcode của toàn bộ bản sao thuộc một đầu sách theo thứ tự tăng dần. */
   async getCopyBarcodesByBookId(bookId: string): Promise<string[]> {
     const copies = await this.copies.find({ where: { bookId }, order: { barcode: 'ASC' } });
     return copies.map((c) => c.barcode);
   }
 
-  /** Lấy thông tin max barcode number for book (BookCopyRepository). */
+  /** Lấy số thứ tự lớn nhất từ các mã barcode có tiền tố `LIB` của một đầu sách để sinh mã tiếp theo. */
   async getMaxBarcodeNumberForBook(book: Book) {
     const row = await this.copies.createQueryBuilder('copy')
       .select('MAX(copy.barcode)', 'max_barcode')
@@ -174,12 +174,12 @@ export class BookCopyRepository {
     return match ? Number(match[1]) : 0;
   }
 
-  /** Lấy thông tin available copies by barcode desc (BookCopyRepository). */
+  /** Lấy danh sách bản sao đang sẵn sàng của một đầu sách, sắp xếp theo mã barcode giảm dần. */
   async getAvailableCopiesByBarcodeDesc(bookId: string) {
     return this.copies.find({ where: { bookId, isAvailable: true }, order: { barcode: 'DESC' } });
   }
 
-  /** Xóa copies (BookCopyRepository). */
+  /** Xóa danh sách các bản sao sách khỏi cơ sở dữ liệu. */
   deleteCopies(copies: BookCopy[]) {
     return this.copies.remove(copies);
   }
@@ -227,7 +227,7 @@ export class BookCopyRepository {
       .filter((copy): copy is BookCopy => copy !== undefined);
   }
 
-  /** Lấy thông tin copies by barcodes (BookCopyRepository). */
+  /** Tìm hàng loạt bản sao sách theo danh sách barcode, trả về Map ánh xạ từ barcode sang bản sao kèm đầu sách. */
   async getCopiesByBarcodes(barcodes: string[]): Promise<Map<string, BookCopy & { book: Book }>> {
     const copies = await this.copies.find({
       where: { barcode: In(barcodes) },
@@ -236,7 +236,7 @@ export class BookCopyRepository {
     return new Map(copies.map(c => [c.barcode, c]));
   }
 
-  /** Lấy thông tin copy counts by book ids (BookCopyRepository). */
+  /** Thống kê tổng số bản sao và số bản sao đang sẵn sàng cho từng đầu sách trong danh sách. */
   async getCopyCountsByBookIds(bookIds: string[]): Promise<Map<string, { total: number; available: number }>> {
     const result = new Map<string, { total: number; available: number }>();
 

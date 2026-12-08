@@ -9,19 +9,19 @@ import {
   DEFAULT_COPY_STATUS,
 } from '../constants/copy';
 
-/** Xử lý tác vụ condition label (serializers). */
+/** Chuyển mã tình trạng vật lý của bản sao sách sang nhãn hiển thị tiếng Việt. */
 function conditionLabel(condition?: string | null) {
   const code = (condition || DEFAULT_CONDITION) as keyof typeof CONDITION_LABELS;
   return CONDITION_LABELS[code] ?? condition;
 }
 
-/** Xử lý tác vụ status label (serializers). */
+/** Chuyển mã trạng thái lưu thông của bản sao sách sang nhãn hiển thị tiếng Việt. */
 function statusLabel(status?: string | null) {
   const code = (status || DEFAULT_COPY_STATUS) as keyof typeof COPY_STATUS_LABELS;
   return COPY_STATUS_LABELS[code] ?? status;
 }
 
-/** Xử lý tác vụ serialize copy (serializers). */
+/** Chuẩn hóa đối tượng bản sao sách sang định dạng JSON snake_case kèm nhãn tình trạng và trạng thái. */
 export function serializeCopy(copy: BookCopy) {
   const condition = copy.condition || DEFAULT_CONDITION;
   const status = copy.status || DEFAULT_COPY_STATUS;
@@ -39,7 +39,7 @@ export function serializeCopy(copy: BookCopy) {
   };
 }
 
-/** Xử lý tác vụ serialize book (serializers). */
+/** Chuẩn hóa thông tin đầu sách và danh sách bản sao đi kèm sang định dạng JSON trả về cho API. */
 export function serializeBook(book: Book) {
   return {
     id: book.id,
@@ -63,7 +63,7 @@ export function serializeBook(book: Book) {
   };
 }
 
-/** Xử lý tác vụ serialize borrow record (serializers). */
+/** Chuẩn hóa bản ghi mượn/trả sách sang định dạng JSON kèm tổng tiền phạt phải trả, thông tin sách và bản sao. */
 export function serializeBorrowRecord(record: BorrowRecord) {
   return {
     id: record.id,
@@ -94,7 +94,7 @@ export function serializeBorrowRecord(record: BorrowRecord) {
   };
 }
 
-/** Xử lý tác vụ serialize borrow slip (serializers). */
+/** Chuẩn hóa phiếu mượn sách sang định dạng JSON snake_case cho API. */
 export function serializeBorrowSlip(slip: BorrowSlip) {
   return {
     id: slip.id,
@@ -111,7 +111,7 @@ export function serializeBorrowSlip(slip: BorrowSlip) {
   };
 }
 
-/** Xử lý tác vụ serialize book with stats (serializers). */
+/** Chuẩn hóa thông tin đầu sách kèm thống kê tổng số bản sao và số bản sẵn sàng cho mượn. */
 export function serializeBookWithStats(book: Book, total: number, available: number) {
   return {
     id: book.id,

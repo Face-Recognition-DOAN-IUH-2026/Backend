@@ -4,7 +4,7 @@ import { AiMemory } from '../entities/AiMemory';
 const memoryRepo = () => AppDataSource.getRepository(AiMemory);
 
 export class MemoryService {
-  /** Lấy thông tin memories for patron (MemoryService). */
+  /** Lấy toàn bộ cặp khóa-giá trị ghi nhớ ngữ cảnh của một bạn đọc từ cơ sở dữ liệu. */
   async getMemoriesForPatron(patronId: string): Promise<Record<string, string>> {
     const memories = await memoryRepo().find({
       where: { patronId },
@@ -17,7 +17,7 @@ export class MemoryService {
     return result;
   }
 
-  /** Lưu dữ liệu memory for patron (MemoryService). */
+  /** Tạo mới hoặc cập nhật giá trị ghi nhớ theo khóa cho một bạn đọc trong cơ sở dữ liệu. */
   async saveMemoryForPatron(patronId: string, key: string, value: string): Promise<void> {
     const existing = await memoryRepo().findOne({
       where: { patronId, memoryKey: key },
@@ -37,7 +37,7 @@ export class MemoryService {
     }
   }
 
-  /** Xử lý tác vụ consolidate new memories (MemoryService). */
+  /** Trích xuất các thông tin ghi nhớ mới từ lịch sử hội thoại và lưu xuống cơ sở dữ liệu cho bạn đọc. */
   async consolidateNewMemories(patronId: string, chatHistory: Array<{ role: string; content: string }>): Promise<void> {
     if (!chatHistory || chatHistory.length === 0) {
       return;
@@ -50,7 +50,7 @@ export class MemoryService {
     }
   }
 
-  /** Xóa memory for patron (MemoryService). */
+  /** Xóa một mục ghi nhớ theo khóa của bạn đọc khỏi cơ sở dữ liệu. */
   async deleteMemoryForPatron(patronId: string, key: string): Promise<void> {
     await memoryRepo().delete({
       patronId,
@@ -58,7 +58,7 @@ export class MemoryService {
     });
   }
 
-  /** Xử lý tác vụ extract memories from chat (MemoryService). */
+  /** Phân tích tin nhắn của người dùng trong lịch sử chat để rút trích sở thích, tên gọi và chủ đề mượn sách. */
   private extractMemoriesFromChat(chatHistory: Array<{ role: string; content: string }>): Record<string, string> {
     const memories: Record<string, string> = {};
 

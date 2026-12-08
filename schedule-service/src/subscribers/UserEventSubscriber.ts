@@ -11,12 +11,12 @@ interface UserDeletedMessage {
   signature: string;
 }
 
-/** Xử lý tác vụ sign payload (UserEventSubscriber). */
+/** Tạo chữ ký HMAC-SHA256 dạng hex cho payload sự kiện bằng khóa bí mật dùng chung giữa các service. */
 function signPayload(payload: object, secret: string): string {
   return crypto.createHmac('sha256', secret).update(JSON.stringify(payload)).digest('hex');
 }
 
-/** Xác thực signature (UserEventSubscriber). */
+/** Kiểm tra tính hợp lệ của chữ ký HMAC trên thông điệp xóa người dùng bằng so sánh an toàn theo thời gian hằng. */
 function verifySignature(msg: UserDeletedMessage): boolean {
   const { signature, ...rest } = msg;
   const expected = signPayload(rest, config.serviceJwtSecret);
@@ -34,7 +34,7 @@ const CLEANUP_QUERIES = [
   `DELETE FROM schedule_audit_logs WHERE actor_id = :uid`,
 ];
 
-/** Khởi chạy user event subscriber (UserEventSubscriber). */
+/** Kết nối RabbitMQ và đăng ký lắng nghe sự kiện USER_DELETED để xóa dữ liệu chấm công, lịch trực và nhật ký của người dùng. */
 export async function startUserEventSubscriber(): Promise<void> {
   try {
     await amqpClient.connect();

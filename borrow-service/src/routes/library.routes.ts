@@ -32,7 +32,7 @@ interface ShelfItem {
   books: BookItem[];
 }
 
-/** Tạo mới shelf (library.routes). */
+/** Tạo đối tượng kệ sách 3D từ danh sách bản sao, tự động tính số tầng và gán chỉ số tầng cho từng cuốn dựa trên sức chứa mỗi tầng. */
 function createShelf(books: BookItem[], index: number, position: [number, number, number]): ShelfItem {
   const numTiers = Math.ceil(books.length / PER_TIER);
   return {

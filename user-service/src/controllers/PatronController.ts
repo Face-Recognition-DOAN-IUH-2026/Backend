@@ -4,7 +4,7 @@ import type { AuthRequest } from '../../../shared/auth/types';
 import { patronService, patronImportService } from '../services';
 
 export class PatronController {
-  /** Lấy thông tin template (PatronController). */
+  /** Tạo và trả về file Excel mẫu để nhập danh sách độc giả hàng loạt. */
   async getTemplate(_req: Request, res: Response) {
     try {
       const workbook = await patronImportService.generateTemplate();
@@ -17,7 +17,7 @@ export class PatronController {
     }
   }
 
-  /** Xử lý tác vụ preview import (PatronController). */
+  /** Đọc file Excel tải lên và trả về kết quả xem trước (phân loại dòng mới, đã tồn tại, hoặc lỗi) trước khi nhập. */
   async previewImport(req: Request, res: Response) {
     try {
       if (!req.file || !req.file.buffer) {
@@ -31,7 +31,7 @@ export class PatronController {
     }
   }
 
-  /** Thực thi import (PatronController). */
+  /** Thực thi nhập danh sách độc giả từ file Excel theo chế độ bỏ qua (skip) hoặc cập nhật (update) bản ghi trùng. */
   async executeImport(req: Request, res: Response) {
     try {
       if (!req.file || !req.file.buffer) {
@@ -46,7 +46,7 @@ export class PatronController {
     }
   }
 
-  /** Lấy thông tin me (PatronController). */
+  /** Lấy thông tin hồ sơ của độc giả đang đăng nhập dựa trên token xác thực. */
   async getMe(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -60,7 +60,7 @@ export class PatronController {
     }
   }
 
-  /** Xử lý đăng nhập trong PatronController. */
+  /** Xác thực đăng nhập độc giả bằng mã sinh viên và mật khẩu, đồng thời thiết lập cookie phiên đăng nhập. */
   async login(req: Request, res: Response) {
     try {
       const { student_code, password } = req.body;
@@ -77,7 +77,7 @@ export class PatronController {
     }
   }
 
-  /** Tìm kiếm trong PatronController. */
+  /** Tìm kiếm và phân trang danh sách độc giả theo từ khóa và trạng thái tài khoản. */
   async search(req: AuthRequest, res: Response) {
     try {
       const q = req.query.q as string | undefined;
@@ -92,7 +92,7 @@ export class PatronController {
     }
   }
 
-  /** Xử lý tác vụ lookup (PatronController). */
+  /** Tra cứu nhanh thông tin độc giả theo mã sinh viên hoặc mã thẻ thư viện. */
   async lookup(req: AuthRequest, res: Response) {
     try {
       const studentCode = req.query.student_code as string | undefined;
@@ -105,7 +105,7 @@ export class PatronController {
     }
   }
 
-  /** Lấy thông tin by id (PatronController). */
+  /** Lấy thông tin chi tiết của một độc giả theo ID. */
   async getById(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -120,7 +120,7 @@ export class PatronController {
     }
   }
 
-  /** Tạo mới trong PatronController. */
+  /** Tạo mới tài khoản và thẻ thư viện cho độc giả với các thông tin cá nhân bắt buộc. */
   async create(req: AuthRequest, res: Response) {
     try {
       const { full_name, student_code, class_name, course, permanent_address, membership_expiry, issue_date, identity_number, email, phone } = req.body;
@@ -146,7 +146,7 @@ export class PatronController {
     }
   }
 
-  /** Cập nhật trong PatronController. */
+  /** Cập nhật thông tin cá nhân, hạn thẻ hoặc trạng thái của độc giả theo ID. */
   async update(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -182,7 +182,7 @@ export class PatronController {
     }
   }
 
-  /** Xóa trong PatronController. */
+  /** Xóa tài khoản độc giả khỏi hệ thống theo ID. */
   async delete(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -197,7 +197,7 @@ export class PatronController {
     }
   }
 
-  /** Lấy thông tin active (PatronController). */
+  /** Lấy danh sách các độc giả đang hoạt động và hiện đang có mặt bên trong thư viện. */
   async getActive(_req: AuthRequest, res: Response) {
     try {
       const patrons = await patronService.getActivePatrons();
@@ -207,7 +207,7 @@ export class PatronController {
     }
   }
 
-  /** Lấy thông tin stats (PatronController). */
+  /** Lấy số liệu thống kê tổng quan về độc giả, bao gồm tổng số đang hoạt động và số lượng đang trong thư viện. */
   async getStats(_req: AuthRequest, res: Response) {
     try {
       const stats = await patronService.getStats();
@@ -217,7 +217,7 @@ export class PatronController {
     }
   }
 
-  /** Xử lý tác vụ change password (PatronController). */
+  /** Đổi mật khẩu cho độc giả; cho phép chính chủ hoặc admin/nhân viên thực hiện với mật khẩu mới tối thiểu 6 ký tự. */
   async changePassword(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -251,7 +251,7 @@ export class PatronController {
     }
   }
 
-  /** Xử lý tác vụ restore (PatronController). */
+  /** Khôi phục tài khoản độc giả đã bị vô hiệu hóa hoặc khóa trước đó theo ID. */
   async restore(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -266,7 +266,7 @@ export class PatronController {
     }
   }
 
-  /** Xử lý tác vụ suspend card (PatronController). */
+  /** Tạm khóa thẻ thư viện của độc giả kèm lý do khóa bắt buộc. */
   async suspendCard(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -286,7 +286,7 @@ export class PatronController {
     }
   }
 
-  /** Xử lý tác vụ renew card (PatronController). */
+  /** Gia hạn thời gian sử dụng thẻ thư viện cho độc giả theo ID. */
   async renewCard(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -301,7 +301,7 @@ export class PatronController {
     }
   }
 
-  /** Xử lý tác vụ report lost card (PatronController). */
+  /** Ghi nhận báo mất thẻ thư viện cho độc giả và cập nhật trạng thái thẻ tương ứng. */
   async reportLostCard(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;

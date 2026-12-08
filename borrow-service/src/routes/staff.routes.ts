@@ -22,7 +22,7 @@ const router = Router();
 router.use(auth);
 
 
-/** Xử lý tác vụ assert copy borrowable (staff.routes). */
+/** Kiểm tra tình trạng và trạng thái bản sao sách; ném lỗi HTTP 409 nếu bản sao không đủ điều kiện cho mượn. */
 function assertCopyBorrowable(copy: { status?: string | null; condition?: string | null }) {
   const assessment = assessCopyBorrowability(copy);
   if (assessment.blocked) {
@@ -31,7 +31,7 @@ function assertCopyBorrowable(copy: { status?: string | null; condition?: string
 }
 
 
-/** Lấy thông tin or create book and copy (staff.routes). */
+/** Tìm bản sao sách theo mã vạch và trả về kèm thông tin đầu sách tương ứng, hoặc trả về null nếu không tìm thấy. */
 async function getOrCreateBookAndCopy(repo: BorrowRepository, barcode: string, isbn?: string) {
   const existingCopy = await findCopyByBarcode(repo, barcode);
   if (existingCopy) return { book: existingCopy.book || await repo.getBookById(existingCopy.bookId), copy: existingCopy };
@@ -341,26 +341,6 @@ router.post(['/return/by-patron', '/staff-return/by-patron'], requireDynamicPerm
       { isPaidImmediately: body.is_paid_immediately, paymentMethod: body.payment_method },
     );
     res.json({ status: 'success', message: 'Trả sách thành công', record });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// POST /staff-return/batch
-router.post(['/return/batch', '/staff-return/batch'], requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
-  try {
-    const body = z.object({
-      student_code: z.string().min(1),
-      items: z.array(z.object({
-        barcode_or_isbn: z.string().min(1),
-        note: z.string().nullable().optional(),
-        condition: z.enum(CONDITION_CODES).optional(),
-        is_paid_immediately: z.boolean().optional(),
-        payment_method: z.enum(['cash', 'qr_code']).optional(),
-      })).min(1).max(50),
-    }).parse(req.body);
-
-    res.json(await new ReturnService().batchReturn(body.student_code, body.items, req.user?.id, req.user?.email));
   } catch (error) {
     next(error);
   }

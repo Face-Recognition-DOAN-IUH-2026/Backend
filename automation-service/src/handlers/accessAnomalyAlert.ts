@@ -2,7 +2,7 @@ import { accessClient, notificationClient, userClient } from '../clients/service
 
 const STALE_HOURS = 8;
 
-/** Xử lý tác vụ access anomaly alert (accessAnomalyAlert). */
+/** Kiểm tra danh sách độc giả đang ở trong thư viện quá 8 giờ và gửi thông báo cảnh báo bất thường tới các quản trị viên. */
 export async function accessAnomalyAlert(config: Record<string, any>): Promise<any> {
   let activePatrons;
   try {

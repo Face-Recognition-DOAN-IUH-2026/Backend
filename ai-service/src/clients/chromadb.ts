@@ -5,7 +5,7 @@ import { hashEmbeddingFn } from './embedding';
 let chromaClient: ChromaClient | null = null;
 const collections = new Map<string, Collection>();
 
-/** Lấy thông tin chroma client (chromadb). */
+/** Khởi tạo và trả về thực thể ChromaClient dùng chung theo cấu hình URL của dịch vụ ChromaDB. */
 export function getChromaClient(): ChromaClient {
   if (!chromaClient) {
     chromaClient = new ChromaClient({
@@ -15,12 +15,12 @@ export function getChromaClient(): ChromaClient {
   return chromaClient;
 }
 
-/** Lấy thông tin collection name (chromadb). */
+/** Tạo tên collection trong ChromaDB theo tiền tố cấu hình và vai trò người dùng. */
 function getCollectionName(role: string): string {
   return `${config.chromaCollection}-${role}`;
 }
 
-/** Lấy thông tin collection (chromadb). */
+/** Lấy hoặc tạo mới collection trong ChromaDB tương ứng với vai trò người dùng và lưu cache trong bộ nhớ. */
 export async function getCollection(role: string): Promise<Collection> {
   const key = role || 'patron';
   let col = collections.get(key);
@@ -43,7 +43,7 @@ export async function getCollection(role: string): Promise<Collection> {
   return col;
 }
 
-/** Xử lý tác vụ reset collection (chromadb). */
+/** Xóa và tạo lại collection ChromaDB cho một vai trò cụ thể để làm mới dữ liệu vector. */
 export async function resetCollection(role: string): Promise<Collection> {
   const client = getChromaClient();
   const name = getCollectionName(role);
@@ -60,7 +60,7 @@ export async function resetCollection(role: string): Promise<Collection> {
   return col;
 }
 
-/** Xử lý tác vụ reset all collections (chromadb). */
+/** Đặt lại toàn bộ các collection ChromaDB cho ba vai trò `patron`, `staff` và `admin`. */
 export async function resetAllCollections(): Promise<void> {
   for (const role of ['patron', 'staff', 'admin']) {
     await resetCollection(role);

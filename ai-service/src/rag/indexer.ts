@@ -11,7 +11,7 @@ interface DocMetadata {
   roles: string;
 }
 
-/** Lấy thông tin doc title (indexer). */
+/** Ánh xạ tên tệp Markdown sang tiêu đề tiếng Việt hiển thị của tài liệu thư viện. */
 function getDocTitle(filePath: string): string {
   const fileName = path.basename(filePath, '.md');
   const titles: Record<string, string> = {
@@ -30,7 +30,7 @@ function getDocTitle(filePath: string): string {
   return titles[fileName] || fileName;
 }
 
-/** Phân giải docs path (indexer). */
+/** Tìm đường dẫn thư mục `src/docs` tồn tại đầu tiên trong các đường dẫn dự kiến. */
 function resolveDocsPath(): string | null {
   const candidates = [
     path.resolve(__dirname, '..', 'docs'),
@@ -46,7 +46,7 @@ function resolveDocsPath(): string | null {
   return null;
 }
 
-/** Xử lý tác vụ extract frontmatter (indexer). */
+/** Tách phần metadata frontmatter YAML và nội dung chính từ văn bản Markdown; nếu thiếu frontmatter thì trả về metadata rỗng để tránh lộ tài liệu. */
 export function extractFrontmatter(content: string): { metadata: Record<string, string>; body: string } {
   // Handle optional UTF-8 BOM and both LF and CRLF (Windows) line endings
   const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
@@ -70,7 +70,7 @@ export function extractFrontmatter(content: string): { metadata: Record<string, 
   return { metadata: {}, body: normalized };
 }
 
-/** Phân tích cú pháp roles (indexer). */
+/** Phân tích chuỗi danh sách vai trò phân cách bằng dấu phẩy và chỉ giữ lại các vai trò hợp lệ gồm `patron`, `staff`, `admin`. */
 export function parseRoles(rolesStr: string): string[] {
   return rolesStr
     .split(',')
@@ -78,7 +78,7 @@ export function parseRoles(rolesStr: string): string[] {
     .filter(r => r.length > 0 && ['patron', 'staff', 'admin'].includes(r));
 }
 
-/** Xử lý tác vụ index documents (indexer). */
+/** Đặt lại các collection ChromaDB theo vai trò, nạp lại toàn bộ tài liệu Markdown tĩnh và khôi phục các tài liệu do Admin tải lên. */
 export async function indexDocuments(): Promise<void> {
   console.log('Starting document indexing...');
 

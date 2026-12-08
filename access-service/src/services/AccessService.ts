@@ -28,13 +28,13 @@ const stateRepo = () => AppDataSource.getRepository(PatronAccessState);
 const dailyRepo = () => AppDataSource.getRepository(AccessRecognitionDaily);
 const users = new UserServiceClient();
 
-/** Xử lý tác vụ to iso (AccessService). */
+/** Chuyển đổi giá trị thời gian (Date hoặc chuỗi) sang chuỗi ISO-8601; mặc định lấy thời điểm hiện tại nếu rỗng. */
 function toIso(value: Date | string | undefined | null) {
   if (!value) return new Date().toISOString();
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-/** Chuẩn hóa status (AccessService). */
+/** Chuẩn hóa trạng thái nhận diện thô (ví dụ 'success' -> 'granted', 'unknown' -> 'no_match') về tập AccessStatus hợp lệ. */
 function normalizeStatus(status: unknown): AccessStatus {
   if (status === 'success') return 'granted';
   if (status === 'unknown') return 'no_match';
@@ -42,12 +42,12 @@ function normalizeStatus(status: unknown): AccessStatus {
   return 'error';
 }
 
-/** Xử lý tác vụ public status (AccessService). */
+/** Quy đổi trạng thái lưu DB ('success') sang trạng thái công khai ('granted') khi trả về API. */
 function publicStatus(log: AccessLog) {
   return log.status === 'success' ? 'granted' : log.status;
 }
 
-/** Xử lý tác vụ enrich logs (AccessService). */
+/** Gọi user-service theo lô để bổ sung họ tên, email, mã sinh viên và số thẻ cho danh sách nhật ký ra/vào. */
 async function enrichLogs(logs: AccessLog[]) {
   const userMap = await users.getUsers(logs.map((log) => log.patronId || '').filter(Boolean));
   return logs.map((log) => {
@@ -84,7 +84,7 @@ async function enrichLogs(logs: AccessLog[]) {
 }
 
 export class AccessService {
-  /** Ghi nhận recognition event (AccessService). */
+  /** Tiếp nhận sự kiện nhận diện khuôn mặt từ camera/kiosk, lưu log, cập nhật trạng thái hiện diện hoặc bộ đếm lỗi, rồi phát realtime. */
   async recordRecognitionEvent(input: any): Promise<AccessRealtimeEvent> {
     const parsedInput = RecognitionEventInputSchema.parse(input || {});
     const status = normalizeStatus(parsedInput.status);
@@ -160,7 +160,7 @@ export class AccessService {
     return realtimeEvent;
   }
 
-  /** Xử lý tác vụ safe increment counter (AccessService). */
+  /** Tăng bộ đếm sự kiện 'spoof' hoặc 'no_match' trên Redis theo cơ chế fail-open, chỉ ghi cảnh báo nếu lỗi. */
   private async safeIncrementCounter(cameraId: string, status: 'spoof' | 'no_match'): Promise<void> {
     try {
       await incrementAccessCounter({ cameraId, status });
@@ -169,7 +169,7 @@ export class AccessService {
     }
   }
 
-  /** Lấy thông tin recent (AccessService). */
+  /** Lấy danh sách các lượt ra/vào gần nhất trên các camera đang hoạt động (tối đa 100 bản ghi), kèm thông tin độc giả. */
   async getRecent(limit = 20) {
     const logs = await logRepo().find({
       where: { cameraId: In([...ACTIVE_CAMERA_IDS]) },
@@ -179,7 +179,7 @@ export class AccessService {
     return enrichLogs(logs);
   }
 
-  /** Lấy thông tin logs (AccessService). */
+  /** Truy vấn nhật ký ra/vào có lọc theo mã độc giả, khoảng thời gian và giới hạn số lượng, kèm thông tin độc giả. */
   async getLogs(query: { patronId?: string; dateFrom?: string; dateTo?: string; limit?: number }) {
     const where: any = { cameraId: In([...ACTIVE_CAMERA_IDS]) };
     if (query.patronId) {
@@ -198,7 +198,7 @@ export class AccessService {
     return enrichLogs(logs);
   }
 
-  /** Lấy thông tin active (AccessService). */
+  /** Lấy danh sách độc giả đang ở trong thư viện, tự động đánh dấu ra ngoài nếu tài khoản đã xóa hoặc ở quá 24 giờ. */
   async getActive() {
     const MAX_INSIDE_HOURS = 24;
     const states = await stateRepo().find({
@@ -257,7 +257,7 @@ export class AccessService {
     return results;
   }
 
-  /** Lấy thông tin frequency (AccessService). */
+  /** Thống kê tần suất lượt vào/ra theo từng ngày trong khoảng thời gian chỉ định, mặc định 7 ngày gần nhất. */
   async getFrequency(options?: { days?: number; dateFrom?: string; dateTo?: string }) {
     const days = options?.days ?? 7;
     let since: Date;
@@ -291,7 +291,7 @@ export class AccessService {
     }));
   }
 
-  /** Lấy thông tin stats (AccessService). */
+  /** Tổng hợp số liệu trong ngày: số người đang ở trong thư viện, tổng lượt vào/ra và số lượt spoof/no_match từ Redis. */
   async getStats() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -337,7 +337,7 @@ export class AccessService {
     };
   }
 
-  /** Lấy thông tin status (AccessService). */
+  /** Lấy trạng thái hiện diện hiện tại của độc giả, tự khởi tạo trạng thái 'outside' nếu chưa có bản ghi. */
   async getStatus(patronId: string) {
     let state = await stateRepo().findOne({ where: { patronId } });
     if (!state) {
@@ -355,7 +355,7 @@ export class AccessService {
     };
   }
 
-  /** Thiết lập status (AccessService). */
+  /** Cập nhật thủ công trạng thái hiện diện của độc giả ('inside', 'outside' hoặc 'pending') và trả về trạng thái mới. */
   async setStatus(patronId: string, currentStatus: 'inside' | 'outside' | 'pending', cameraId?: string | null) {
     if (!['inside', 'outside', 'pending'].includes(currentStatus)) {
       throw new HttpError(400, 'Invalid current_status');
@@ -365,20 +365,20 @@ export class AccessService {
     return this.getStatus(patronId);
   }
 
-  /** Tìm kiếm kiosk device (AccessService). */
+  /** Tìm thiết bị Kiosk đang hoạt động theo mã thiết bị. */
   async findKioskDevice(deviceId: string): Promise<KioskDevice | null> {
     const repo = AppDataSource.getRepository(KioskDevice);
     return repo.findOne({ where: { id: deviceId, isActive: true } });
   }
 
-  /** Xác thực kiosk ip (AccessService). */
+  /** Kiểm tra địa chỉ IP có thuộc một thiết bị Kiosk đang hoạt động hay không. */
   async verifyKioskIp(ip: string): Promise<boolean> {
     const repo = AppDataSource.getRepository(KioskDevice);
     const device = await repo.findOne({ where: { ipAddress: ip, isActive: true } });
     return !!device;
   }
 
-  /** Ghi nhận kiosk presence (AccessService). */
+  /** Ghi nhận độc giả tương tác tại Kiosk và chuyển trạng thái sang 'pending' chờ xác thực, bỏ qua nếu đã ở trong hoặc đang chờ. */
   async recordKioskPresence(patronId: string, studentCode: string, deviceId: string): Promise<any> {
     const state = await this.getStatus(patronId);
     if (state.currentStatus === 'inside' || state.currentStatus === 'pending') {
@@ -388,7 +388,7 @@ export class AccessService {
     return { ...await this.getStatus(patronId), message: 'Đang chờ xác thực', skipped: false };
   }
 
-  /** Xử lý tác vụ confirm entry (AccessService). */
+  /** Xác nhận độc giả đang ở trạng thái 'pending' đã vào thư viện thành công qua bước xác thực khuôn mặt. */
   async confirmEntry(patronId: string): Promise<any> {
     const state = await this.getStatus(patronId);
     if (state.currentStatus !== 'pending') {
@@ -398,7 +398,7 @@ export class AccessService {
     return { ...await this.getStatus(patronId), message: 'Xác nhận vào thư viện thành công' };
   }
 
-  /** Xử lý tác vụ revert pending (AccessService). */
+  /** Hoàn tác trạng thái 'pending' về 'outside' khi bước xác thực tại Kiosk thất bại. */
   async revertPending(patronId: string): Promise<any> {
     const state = await this.getStatus(patronId);
     if (state.currentStatus !== 'pending') {
@@ -408,7 +408,7 @@ export class AccessService {
     return { ...await this.getStatus(patronId), message: 'Hoàn tác trạng thái pending thành công' };
   }
 
-  /** Dọn dẹp expired pending (AccessService). */
+  /** Đặt lại trạng thái 'outside' hàng loạt cho các độc giả bị kẹt ở trạng thái 'pending' trước mốc thời gian chỉ định. */
   async cleanupExpiredPending(expiredBefore: Date): Promise<{ cleaned: number }> {
     const repo = stateRepo();
     const pending = await repo.find({ where: { currentStatus: 'pending' as any } });
@@ -420,7 +420,7 @@ export class AccessService {
     return { cleaned: expired.length };
   }
 
-  /** Sinh dữ liệu event code (AccessService). */
+  /** Sinh mã sự kiện ngắn duy nhất (1 chữ cái + 3 chữ số) cho yêu cầu phê duyệt tại Kiosk. */
   private async generateEventCode(): Promise<string> {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -435,7 +435,7 @@ export class AccessService {
     return lastCode[0] + String(num).padStart(3, '0');
   }
 
-  /** Tạo mới approval request (AccessService). */
+  /** Tạo yêu cầu phê duyệt thủ công tại Kiosk khi nhận diện khuôn mặt thất bại, kèm JWT deviceAuthToken có hiệu lực 5 phút. */
   async createApprovalRequest(input: {
     kioskDeviceId: string;
     patronId?: string | null;
@@ -479,7 +479,7 @@ export class AccessService {
     };
   }
 
-  /** Lấy thông tin pending approval requests (AccessService). */
+  /** Lấy danh sách các yêu cầu phê duyệt Kiosk đang chờ xử lý và chưa hết hạn để hiển thị cho thủ thư. */
   async getPendingApprovalRequests() {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     const rows = await repo.find({
@@ -500,7 +500,7 @@ export class AccessService {
     }));
   }
 
-  /** Lấy thông tin approval request (AccessService). */
+  /** Tra cứu chi tiết trạng thái của một yêu cầu phê duyệt Kiosk theo mã sự kiện. */
   async getApprovalRequest(eventCode: string) {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     const record = await repo.findOne({ where: { eventCode } });
@@ -522,7 +522,7 @@ export class AccessService {
     };
   }
 
-  /** Phê duyệt request (AccessService). */
+  /** Thủ thư phê duyệt yêu cầu Kiosk đang chờ và còn hạn, chuyển trạng thái sang 'approved'. */
   async approveRequest(eventCode: string, approvedBy: string) {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     const record = await repo.findOne({ where: { eventCode } });
@@ -538,7 +538,7 @@ export class AccessService {
     return { status: 'approved', event_code: record.eventCode };
   }
 
-  /** Từ chối request (AccessService). */
+  /** Thủ thư từ chối yêu cầu Kiosk đang chờ và còn hạn, lưu kèm lý do từ chối nếu có. */
   async rejectRequest(eventCode: string, approvedBy: string, reason?: string) {
     const repo = AppDataSource.getRepository(KioskApprovalRequest);
     const record = await repo.findOne({ where: { eventCode } });
@@ -554,7 +554,7 @@ export class AccessService {
     return { status: 'rejected', event_code: record.eventCode };
   }
 
-  /** Xử lý tác vụ upsert state (AccessService). */
+  /** Tạo mới hoặc cập nhật trạng thái hiện diện vào/ra của độc giả trong DB và phát sự kiện lên RabbitMQ. */
   private async upsertState(patronId: string, accessType: AccessType, cameraId: string, at: Date) {
     let state = await stateRepo().findOne({ where: { patronId } });
     if (!state) {
@@ -582,7 +582,7 @@ export class AccessService {
     }).catch((err: any) => console.error('[AMQP] Failed to publish status changed event:', err.message));
   }
 
-  /** Xử lý tác vụ rollup recognition (AccessService). */
+  /** Tổng hợp dữ liệu nhận diện (granted, spoof, no_match, độ tin cậy trung bình) theo từng camera cho một ngày và lưu vào bảng tổng hợp ngày. */
   async rollupRecognition(dateStr: string): Promise<{
     date: string;
     cameras: Array<{
@@ -668,7 +668,7 @@ export class AccessService {
     };
   }
 
-  /** Lấy thông tin hourly stats (AccessService). */
+  /** Thống kê số lượt vào, ra và tổng lượt hợp lệ theo từng giờ (0–23h) trong ngày được chọn. */
   async getHourlyStats(dateStr?: string): Promise<Array<{ hour: number; entries: number; exits: number; total: number }>> {
     let targetDate = dateStr?.trim();
     if (!targetDate) {
@@ -714,7 +714,7 @@ export class AccessService {
     return buckets;
   }
 
-  /** Lấy thông tin recognition stats (AccessService). */
+  /** Lấy chuỗi thống kê độ chính xác nhận diện khuôn mặt theo từng ngày, kết hợp dữ liệu tổng hợp quá khứ và log trực tiếp hôm nay. */
   async getRecognitionStats(days = 30): Promise<Array<{
     date: string;
     granted: number;

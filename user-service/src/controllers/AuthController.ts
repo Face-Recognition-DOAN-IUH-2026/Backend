@@ -32,13 +32,13 @@ const resetPasswordSchema = z.object({
   new_password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
-/** Xử lý tác vụ validation error (AuthController). */
+/** Trả về phản hồi lỗi 400 kèm danh sách chi tiết các lỗi kiểm tra dữ liệu đầu vào từ Zod. */
 function validationError(res: Response, issues: z.ZodIssue[]) {
   res.status(400).json({ error: 'Validation Error', detail: issues });
 }
 
 export class AuthController {
-  /** Đăng ký trong AuthController. */
+  /** Xác thực dữ liệu đăng ký tài khoản mới, tạo người dùng qua AuthService và thiết lập cookie xác thực nếu có token. */
   async register(req: Request, res: Response) {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -65,7 +65,7 @@ export class AuthController {
     }
   }
 
-  /** Xử lý đăng nhập trong AuthController. */
+  /** Xác thực thông tin đăng nhập bằng email hoặc mã sinh viên, cấp cặp token và gắn cookie xác thực. */
   async login(req: Request, res: Response) {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -86,7 +86,7 @@ export class AuthController {
     }
   }
 
-  /** Lấy thông tin me (AuthController). */
+  /** Giải mã Bearer access token từ header Authorization và trả về thông tin hồ sơ người dùng hiện tại. */
   async getMe(req: Request, res: Response) {
     try {
       const authHeader = req.headers.authorization;
@@ -103,7 +103,7 @@ export class AuthController {
     }
   }
 
-  /** Làm mới trong AuthController. */
+  /** Đọc refresh token từ body hoặc cookie, cấp mới cặp access/refresh token và cập nhật cookie xác thực. */
   async refresh(req: Request, res: Response) {
     try {
       const refresh_token = req.body?.refresh_token || req.body?.refreshToken || req.cookies?.refresh_token;
@@ -119,13 +119,13 @@ export class AuthController {
     }
   }
 
-  /** Xử lý đăng xuất trong AuthController. */
+  /** Xóa cookie xác thực của người dùng khỏi trình duyệt và trả về thông báo đã đăng xuất. */
   async logout(_req: Request, res: Response) {
     clearAuthCookie(res);
     res.json({ message: 'Logged out' });
   }
 
-  /** Xử lý tác vụ forgot password (AuthController). */
+  /** Kiểm tra email hợp lệ và yêu cầu gửi mã khôi phục mật khẩu qua email cho người dùng. */
   async forgotPassword(req: Request, res: Response) {
     const parsed = forgotPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -140,7 +140,7 @@ export class AuthController {
     }
   }
 
-  /** Xác thực reset code (AuthController). */
+  /** Kiểm tra mã khôi phục mật khẩu gửi kèm email có hợp lệ và còn hiệu lực hay không. */
   async verifyResetCode(req: Request, res: Response) {
     try {
       const { email, code } = req.body;
@@ -159,7 +159,7 @@ export class AuthController {
     }
   }
 
-  /** Xử lý tác vụ reset password (AuthController). */
+  /** Xác thực email, mã khôi phục và mật khẩu mới rồi tiến hành đặt lại mật khẩu cho tài khoản. */
   async resetPassword(req: Request, res: Response) {
     const parsed = resetPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -175,7 +175,7 @@ export class AuthController {
     }
   }
 
-  /** Xác thực email (AuthController). */
+  /** Kiểm tra email và mã xác thực từ request để hoàn tất kích hoạt/xác minh email người dùng. */
   async verifyEmail(req: Request, res: Response) {
     try {
       const { email, code } = req.body;
@@ -190,7 +190,7 @@ export class AuthController {
     }
   }
 
-  /** Xử lý tác vụ resend verification (AuthController). */
+  /** Kiểm tra email đầu vào và gửi lại mã xác thực email mới cho người dùng. */
   async resendVerification(req: Request, res: Response) {
     try {
       const { email } = req.body;
@@ -205,7 +205,7 @@ export class AuthController {
     }
   }
 
-  /** Xử lý tác vụ request email correction (AuthController). */
+  /** Tiếp nhận yêu cầu đổi email khi nhập sai lúc đăng ký và gửi mã OTP đến địa chỉ email mới. */
   async requestEmailCorrection(req: Request, res: Response) {
     try {
       const { current_email, new_email } = req.body;
@@ -220,7 +220,7 @@ export class AuthController {
     }
   }
 
-  /** Xác thực email correction (AuthController). */
+  /** Xác thực mã OTP của email mới để cập nhật địa chỉ email và đánh dấu đã xác minh tài khoản. */
   async verifyEmailCorrection(req: Request, res: Response) {
     try {
       const { current_email, new_email, code } = req.body;

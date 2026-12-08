@@ -25,7 +25,7 @@ export class TemplateService {
   private audit: Repository<ScheduleAuditLog>;
   private users: UserClient;
 
-  /** Khởi tạo instance TemplateService. */
+  /** Khởi tạo dịch vụ quản lý mẫu lịch trực với user client và các repository cần thiết. */
   constructor(
     users: UserClient,
     templates: Repository<StaffScheduleTemplate> = AppDataSource.getRepository(StaffScheduleTemplate),
@@ -40,12 +40,12 @@ export class TemplateService {
     this.users = users;
   }
 
-  /** Đảm bảo schedule targets (TemplateService). */
+  /** Kiểm tra tính hợp lệ của nhân viên, ca trực và khu vực trước khi lưu mẫu lịch. */
   private async ensureScheduleTargets(staffId: string, shiftId: string, zoneId: string) {
     return ensureTargets(this.users, this.shifts, this.zones, staffId, shiftId, zoneId);
   }
 
-  /** Tạo mới template (TemplateService). */
+  /** Tạo mới mẫu lịch trực cố định sau khi xác thực nhân viên, ca trực, khu vực và ghi nhật ký kiểm toán. */
   async createTemplate(actorId: string, body: Partial<StaffScheduleTemplate>) {
     await this.ensureScheduleTargets(body.staffId!, body.shiftId!, body.zoneId!);
     const template = await this.templates.save(this.templates.create(body));
@@ -53,12 +53,12 @@ export class TemplateService {
     return template;
   }
 
-  /** Liệt kê danh sách templates (TemplateService). */
+  /** Lấy danh sách các mẫu lịch trực đang hoạt động sắp xếp theo thứ trong tuần và ngày tạo. */
   async listTemplates() {
     return this.templates.find({ where: { isActive: true }, order: { dayOfWeek: 'ASC', createdAt: 'DESC' } });
   }
 
-  /** Cập nhật template (TemplateService). */
+  /** Cập nhật mẫu lịch trực theo mã, kiểm tra lại đối tượng liên kết và ghi nhật ký kiểm toán. */
   async updateTemplate(actorId: string, id: string, body: Partial<StaffScheduleTemplate>) {
     const template = await this.templates.findOneBy({ id });
     if (!template) throw new NotFoundError('Template not found');
@@ -70,7 +70,7 @@ export class TemplateService {
     return saved;
   }
 
-  /** Xóa template (TemplateService). */
+  /** Ngừng kích hoạt mẫu lịch trực theo mã và ghi nhật ký kiểm toán. */
   async deleteTemplate(actorId: string, id: string) {
     const template = await this.templates.findOneBy({ id });
     if (!template) throw new NotFoundError('Template not found');

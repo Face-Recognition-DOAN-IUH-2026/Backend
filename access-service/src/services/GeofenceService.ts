@@ -13,12 +13,12 @@ const DEFAULT_GEOFENCE: GeofenceConfig = {
 const distanceCache = new Map<string, number>();
 const CACHE_MAX = 5000;
 
-/** Xử lý tác vụ cache key (GeofenceService). */
+/** Tạo khóa cache từ cặp tọa độ được làm tròn 6 chữ số thập phân. */
 function cacheKey(lat1: number, lng1: number, lat2: number, lng2: number): string {
   return `${lat1.toFixed(6)},${lng1.toFixed(6)}|${lat2.toFixed(6)},${lng2.toFixed(6)}`;
 }
 
-/** Tính toán distance (GeofenceService). */
+/** Tính khoảng cách (mét) giữa hai tọa độ GPS theo công thức Haversine, có lưu cache tối đa 5000 cặp điểm. */
 export function calculateDistance(
   lat1: number,
   lng1: number,
@@ -51,7 +51,7 @@ export function calculateDistance(
   return distance;
 }
 
-/** Kiểm tra trạng thái within geofence (GeofenceService). */
+/** Kiểm tra vị trí của độc giả có nằm trong bán kính vùng địa lý thư viện cho phép hay không. */
 export function isWithinGeofence(
   patronLat: number,
   patronLng: number,
@@ -66,7 +66,7 @@ export function isWithinGeofence(
   return distance <= config.radiusMeters;
 }
 
-/** Kiểm tra tính hợp lệ patron entry (GeofenceService). */
+/** Xác thực quyền vào thư viện dựa trên tọa độ GPS của độc giả, trả về kết quả hợp lệ, khoảng cách và lý do. */
 export function validatePatronEntry(
   patronLat: number,
   patronLng: number,

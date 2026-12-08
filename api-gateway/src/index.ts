@@ -131,7 +131,7 @@ const errorReportLimiter = rateLimit({
   message: { error: 'Too many error reports', detail: 'Quá nhiều báo lỗi, vui lòng thử lại sau' },
 });
 
-/** Xử lý tác vụ sanitize input (index). */
+/** Làm sạch chuỗi đầu vào bằng bộ lọc XSS, loại bỏ toàn bộ thẻ HTML và nội dung script/style. */
 export function sanitizeInput(input: string): string {
   if (!input) return '';
   return xss(input, {
@@ -141,7 +141,7 @@ export function sanitizeInput(input: string): string {
   });
 }
 
-/** Xác thực token (index). */
+/** Middleware xác thực JWT từ header Authorization hoặc cookie access_token và gắn thông tin người dùng vào req.user. */
 export function verifyToken(req: express.Request, res: express.Response, next: express.NextFunction) {
   let token: string | null = null;
   const authHeader = req.headers.authorization;
@@ -374,7 +374,6 @@ const patronAiLimiter = rateLimit({ windowMs: 60000, max: 60, message: { error: 
 const staffAiLimiter = rateLimit({ windowMs: 60000, max: 120, message: { error: 'Too many requests from staff' } });
 const adminAiLimiter = rateLimit({ windowMs: 60000, max: 200, message: { error: 'Too many requests from admin' } });
 
-app.use('/api/ai/companion/stream', createProxyMiddleware(aiSSEProxyOpts));
 app.use('/api/ai/patrons', patronAiLimiter, createProxyMiddleware(aiProxyOpts));
 app.use('/api/ai/staff', staffAiLimiter, createProxyMiddleware(aiProxyOpts));
 app.use('/api/ai/admin', adminAiLimiter, createProxyMiddleware(aiProxyOpts));
@@ -783,7 +782,7 @@ app.post('/api/jira/issue/:key/comment', verifyToken, express.json(), async (req
 // Resolve the frontend proxy target. Refuses anything that would leave the
 // configured frontend origin: protocol-relative (`//host/x`) and
 // backslash-normalized paths resolve off-origin under `new URL`.
-/** Phân giải frontend target (index). */
+/** Phân giải đường dẫn gốc thành URL đích tới frontend, từ chối mọi đường dẫn có nguy cơ chuyển hướng ra ngoài origin cấu hình. */
 function resolveFrontendTarget(originalUrl: string, frontendUrl: string): URL | null {
   if (!originalUrl || !originalUrl.startsWith('/') || originalUrl.startsWith('//')) return null;
   try {
@@ -849,7 +848,7 @@ app.use(errorHandler);
 const PORT = config.port;
 setupProcessErrorHandlers();
 
-/** Xử lý tác vụ setup server handlers (index). */
+/** Cấu hình xử lý WebSocket upgrade cho access/notification, keep-alive timeout và tắt server an toàn khi nhận SIGTERM/SIGINT. */
 function setupServerHandlers(server: ReturnType<typeof app.listen>) {
   server.setMaxListeners(50);
   server.on('upgrade', (req, socket, head) => {

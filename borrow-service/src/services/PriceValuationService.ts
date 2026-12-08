@@ -23,7 +23,7 @@ export class PriceValuationService {
   private bookRepo = () => AppDataSource.getRepository(Book);
   private recordRepo = () => AppDataSource.getRepository(BorrowRecord);
 
-  /** Xử lý tác vụ value book price (PriceValuationService). */
+  /** Định giá thủ công cho đầu sách chưa có giá bìa và tùy chọn cập nhật giá vào bảng sách cùng các khoản bồi thường đang chờ thanh toán. */
   async valueBookPrice(
     bookId: string,
     value: number,

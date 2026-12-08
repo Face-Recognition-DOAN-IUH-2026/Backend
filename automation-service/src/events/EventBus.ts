@@ -54,7 +54,7 @@ export class EventBus {
     }
   }
 
-  /** Xử lý tác vụ on (EventBus). */
+  /** Đăng ký hàm xử lý cục bộ cho một loại sự kiện cụ thể hoặc wildcard '*'. */
   on(eventType: string, handler: EventHandler) {
     if (!this.handlers.has(eventType)) {
       this.handlers.set(eventType, []);
@@ -72,7 +72,7 @@ export class EventBus {
     }
   }
 
-  /** Xử lý tác vụ dispatch (EventBus). */
+  /** Điều phối sự kiện tới toàn bộ handler đã đăng ký theo loại sự kiện và wildcard '*', bắt lỗi từng handler độc lập. */
   private async dispatch(event: AutomationEvent) {
     const handlers = this.handlers.get(event.type) || [];
     const wildcardHandlers = this.handlers.get('*') || [];

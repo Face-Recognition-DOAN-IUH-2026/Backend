@@ -21,7 +21,7 @@ export interface GoogleBooksMeta {
   isbn13?: string | null;
 }
 
-/** Truy xuất google books (GoogleBooksClient). */
+/** Tra cứu thông tin sách từ Google Books API theo mã ISBN (có circuit breaker và timeout 10 giây), trả về metadata chuẩn hóa hoặc null nếu không tìm thấy/lỗi. */
 export async function fetchGoogleBooks(isbn: string): Promise<GoogleBooksMeta | null> {
   if (!circuit.canRequest()) return null;
   if (!GOOGLE_BOOKS_API_KEY) {

@@ -62,7 +62,7 @@ const SETTINGS_SEED = [
   { category: 'access', configKey: 'max_entry_hours', configValue: 24, label: 'Giờ tối đa trong thư viện', description: 'Số giờ tối đa cho phép ở lại thư viện' },
 ];
 
-/** Xử lý tác vụ seed (seed). */
+/** Khởi tạo dữ liệu mẫu ban đầu vào cơ sở dữ liệu gồm danh mục sách, các bản sao kèm mã vạch và cấu hình hệ thống mặc định nếu chưa tồn tại. */
 async function seed() {
   try {
     await AppDataSource.initialize();

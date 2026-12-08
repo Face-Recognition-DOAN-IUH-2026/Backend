@@ -1,7 +1,7 @@
 import { notificationClient, userClient, emailClient } from '../clients/serviceClients';
 import { AutomationEvent } from '../events/EventBus';
 
-/** Xử lý tác vụ fine notification (fineNotification). */
+/** Xử lý sự kiện phát sinh tiền phạt để gửi thông báo và email nhắc thanh toán phí quá hạn cho bạn đọc. */
 export async function fineNotification(_config: Record<string, any>, event?: AutomationEvent): Promise<any> {
   if (!event || event.type !== 'fine.incurred') {
     return { skipped: true, message: 'Not a fine.incurred event' };

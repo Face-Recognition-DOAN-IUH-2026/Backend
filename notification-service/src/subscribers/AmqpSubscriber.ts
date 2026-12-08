@@ -5,7 +5,7 @@ import { EmailService } from '../services/EmailService';
 
 const emailService = new EmailService();
 
-/** Khởi chạy amqp subscriber (AmqpSubscriber). */
+/** Khởi chạy subscriber RabbitMQ để tiêu thụ các sự kiện mượn/trả sách, gửi email/push thông báo và cập nhật cấu hình SMTP động. */
 export async function startAmqpSubscriber(): Promise<void> {
   try {
     // Verify SMTP at startup — log warning instead of blocking

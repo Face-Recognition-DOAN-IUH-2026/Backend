@@ -1,6 +1,6 @@
 import { borrowClient, notificationClient, userClient } from '../clients/serviceClients';
 
-/** Kiểm tra due soon borrows (checkDueSoonBorrows). */
+/** Kiểm tra các lượt mượn sắp đến hạn trả trong số ngày cấu hình và gửi thông báo nhắc nhở hàng loạt cho bạn đọc, trả về số lượng đã kiểm tra và đã thông báo. */
 export async function checkDueSoonBorrows(config: Record<string, any>): Promise<any> {
   const daysBefore = parseInt(config?.days_before) || 1;
   const dueSoon = await borrowClient.getDueSoonBorrows(daysBefore);

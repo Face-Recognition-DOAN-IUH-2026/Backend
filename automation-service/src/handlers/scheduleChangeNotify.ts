@@ -1,7 +1,7 @@
 import { notificationClient, userClient } from '../clients/serviceClients';
 import { AutomationEvent } from '../events/EventBus';
 
-/** Lập lịch change notify (scheduleChangeNotify). */
+/** Gửi thông báo cho nhân viên khi nhận sự kiện thay đổi lịch trực (`schedule.changed`), tùy biến nội dung theo loại thay đổi như phân ca, hủy ca hoặc cập nhật. */
 export async function scheduleChangeNotify(
   _cfg: Record<string, any>,
   event?: AutomationEvent

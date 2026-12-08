@@ -17,19 +17,19 @@ import { accessServiceClient } from '../clients/AccessServiceClient';
 import { toUtcDateStr } from '../../../shared/utils/date';
 
 export class PatronService {
-  /** Khởi tạo instance PatronService. */
+  /** Khởi tạo dịch vụ quản lý độc giả với repository và Redis client. */
   constructor(
     private patronRepo: PatronRepository,
     private redis: RedisService,
   ) {}
 
-  /** Kiểm tra trạng thái valid email (PatronService). */
+  /** Kiểm tra định dạng địa chỉ email có hợp lệ hay không. */
   private isValidEmail(email: string): boolean {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
   }
 
-  /** Tìm kiếm trong PatronService. */
+  /** Tìm kiếm danh sách độc giả theo từ khóa, trạng thái, phân trang và nạp kèm trạng thái đăng ký khuôn mặt. */
   async search(
     query?: string,
     status?: string,
@@ -48,7 +48,7 @@ export class PatronService {
     };
   }
 
-  /** Xử lý tác vụ lookup (PatronService). */
+  /** Tra cứu thông tin độc giả theo mã sinh viên hoặc số thẻ, kèm trạng thái khuôn mặt và hạn thẻ. */
   async lookup(
     studentCode?: string,
     cardNumber?: string,
@@ -81,14 +81,14 @@ export class PatronService {
     };
   }
 
-  /** Lấy thông tin by id (PatronService). */
+  /** Lấy thông tin chi tiết độc giả theo ID; ném lỗi nếu không tìm thấy. */
   async getById(id: string): Promise<PatronPublicDto> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
     return await this.toPatronPublic(patron);
   }
 
-  /** Tạo mới trong PatronService. */
+  /** Tạo mới tài khoản độc giả với mã thẻ mặc định, kiểm tra trùng mã sinh viên và định dạng email. */
   async create(dto: CreatePatronDto): Promise<PatronPublicDto> {
     const dupCode = await this.patronRepo.findByStudentCode(dto.studentCode);
     if (dupCode) throw new ConflictError('Student code already exists');
@@ -128,7 +128,7 @@ export class PatronService {
     return await this.toPatronPublic(patron);
   }
 
-  /** Cập nhật trong PatronService. */
+  /** Cập nhật thông tin hồ sơ và trạng thái của độc giả theo ID. */
   async update(id: string, dto: UpdatePatronDto): Promise<PatronPublicDto> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -152,7 +152,7 @@ export class PatronService {
     return await this.toPatronPublic(updated!);
   }
 
-  /** Xóa patron (PatronService). */
+  /** Xóa độc giả (xóa mềm nếu đang hoạt động hoặc xóa vĩnh viễn nếu đã xóa/là nhân viên) sau khi kiểm tra không còn sách đang mượn. */
   async deletePatron(id: string): Promise<{ deleted: boolean; id: string; soft: boolean }> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -190,7 +190,7 @@ export class PatronService {
     }
   }
 
-  /** Xử lý tác vụ restore patron (PatronService). */
+  /** Khôi phục tài khoản độc giả đã bị xóa mềm, gia hạn thẻ nếu đã hết hạn và phát sự kiện cập nhật. */
   async restorePatron(id: string): Promise<PatronPublicDto> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -223,7 +223,7 @@ export class PatronService {
     return await this.toPatronPublic(restored);
   }
 
-  /** Xử lý tác vụ change password (PatronService). */
+  /** Đổi mật khẩu cho độc giả; yêu cầu kiểm tra mật khẩu hiện tại nếu mật khẩu không phải dạng tự động tạo. */
   async changePassword(id: string, currentPassword: string | null, newPassword: string): Promise<void> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -243,7 +243,7 @@ export class PatronService {
     });
   }
 
-  /** Lấy thông tin stats (PatronService). */
+  /** Lấy thống kê tổng số độc giả, số người đang ở trong thư viện và lượt ra/vào trong ngày, có fallback về DB nếu access-service lỗi. */
   async getStats(): Promise<{
     totalPatrons: number;
     activePatrons: number;
@@ -270,13 +270,13 @@ export class PatronService {
     return { totalPatrons, activePatrons, todayEntries, todayExits };
   }
 
-  /** Lấy thông tin active patrons (PatronService). */
+  /** Lấy danh sách các độc giả đang có mặt trong thư viện kèm trạng thái đăng ký khuôn mặt. */
   async getActivePatrons(): Promise<PatronPublicDto[]> {
     const patrons = await this.patronRepo.getActivePatrons();
     return await this.batchPopulateFaceStatus(patrons);
   }
 
-  /** Xử lý tác vụ suspend card (PatronService). */
+  /** Tạm khóa thẻ độc giả kèm lý do; báo lỗi nếu thẻ đã bị khóa trước đó. */
   async suspendCard(id: string, reason: string): Promise<PatronPublicDto> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -293,7 +293,7 @@ export class PatronService {
     return await this.toPatronPublic(updated!);
   }
 
-  /** Xử lý tác vụ renew card (PatronService). */
+  /** Mở khóa và kích hoạt lại thẻ độc giả, đồng thời xóa lý do tạm khóa. */
   async renewCard(id: string): Promise<PatronPublicDto> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -306,7 +306,7 @@ export class PatronService {
     return await this.toPatronPublic(updated!);
   }
 
-  /** Xử lý tác vụ suspend card auto fine (PatronService). */
+  /** Tự động khóa thẻ độc giả do vi phạm/nợ phạt với tiền tố lý do `[AUTO-FINE]`; bỏ qua nếu thẻ đã bị khóa. */
   async suspendCardAutoFine(id: string, reason: string): Promise<{ status: string; activated: boolean; alreadySuspended: boolean; reason: string | null }> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -325,7 +325,7 @@ export class PatronService {
     return { status: updated!.status, activated: false, alreadySuspended: false, reason: finalReason };
   }
 
-  /** Xử lý tác vụ activate card auto fine (PatronService). */
+  /** Tự động mở khóa thẻ độc giả nếu trước đó thẻ bị khóa bởi hệ thống phạt với tiền tố `[AUTO-FINE]`. */
   async activateCardAutoFine(id: string): Promise<{ status: string; activated: boolean }> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -342,7 +342,7 @@ export class PatronService {
     return { status: patron.status, activated: false };
   }
 
-  /** Xử lý tác vụ report lost card (PatronService). */
+  /** Đánh dấu thẻ độc giả bị mất và gán mã thẻ mới có hậu tố thời gian để vô hiệu hóa thẻ cũ. */
   async reportLostCard(id: string): Promise<PatronPublicDto> {
     const patron = await this.patronRepo.findById(id);
     if (!patron) throw new NotFoundError('Patron not found');
@@ -356,7 +356,7 @@ export class PatronService {
     return await this.toPatronPublic(updated!);
   }
 
-  /** Xử lý tác vụ batch populate face status (PatronService). */
+  /** Nạp hàng loạt trạng thái đăng ký khuôn mặt cho danh sách độc giả và chuyển đổi sang DTO công khai. */
   private async batchPopulateFaceStatus(patrons: any[]): Promise<PatronPublicDto[]> {
     if (patrons.length === 0) return [];
     const userIds = patrons.map(p => p.id);
@@ -364,7 +364,7 @@ export class PatronService {
     return Promise.all(patrons.map(patron => this.toPatronPublic(patron, faceStatuses[patron.id])));
   }
 
-  /** Xử lý tác vụ to patron public (PatronService). */
+  /** Chuyển đổi bản ghi độc giả sang DTO công khai, tự động kiểm tra trạng thái khuôn mặt nếu chưa được truyền vào. */
   private async toPatronPublic(patron: any, hasFaceOverride?: boolean): Promise<PatronPublicDto> {
     let hasFace = hasFaceOverride;
     if (hasFace === undefined) {

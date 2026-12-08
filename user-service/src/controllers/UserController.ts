@@ -6,7 +6,7 @@ const AVATAR_MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 
 export class UserController {
-  /** Lấy thông tin all (UserController). */
+  /** Lấy danh sách toàn bộ người dùng có phân trang theo tham số skip và limit. */
   async getAll(req: AuthRequest, res: Response) {
     try {
       const skip = parseInt(typeof req.query.skip === 'string' ? req.query.skip : '0', 10) || 0;
@@ -19,7 +19,7 @@ export class UserController {
     }
   }
 
-  /** Lấy thông tin by id (UserController). */
+  /** Lấy thông tin chi tiết một người dùng theo ID; chỉ cho phép admin hoặc chính chủ tài khoản truy cập. */
   async getById(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -40,7 +40,7 @@ export class UserController {
     }
   }
 
-  /** Lấy thông tin me (UserController). */
+  /** Lấy thông tin hồ sơ của người dùng đang đăng nhập dựa trên token xác thực. */
   async getMe(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -55,7 +55,7 @@ export class UserController {
     }
   }
 
-  /** Cập nhật profile (UserController). */
+  /** Cập nhật thông tin hồ sơ cá nhân (họ tên, số điện thoại, địa chỉ) của người dùng đang đăng nhập. */
   async updateProfile(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -75,7 +75,7 @@ export class UserController {
     }
   }
 
-  /** Xử lý tác vụ request password change otp (UserController). */
+  /** Kiểm tra mật khẩu hiện tại và gửi mã OTP xác nhận đổi mật khẩu đến email của người dùng. */
   async requestPasswordChangeOtp(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -96,7 +96,7 @@ export class UserController {
     }
   }
 
-  /** Xử lý tác vụ change password (UserController). */
+  /** Đổi mật khẩu cho người dùng đang đăng nhập bằng mã OTP hoặc xác thực trực tiếp qua mật khẩu cũ. */
   async changePassword(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -125,7 +125,7 @@ export class UserController {
     }
   }
 
-  /** Xử lý tác vụ request email change otp (UserController). */
+  /** Kiểm tra định dạng email mới và gửi mã OTP xác nhận đổi email đến địa chỉ mới. */
   async requestEmailChangeOtp(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -150,7 +150,7 @@ export class UserController {
     }
   }
 
-  /** Xác thực and change email (UserController). */
+  /** Xác thực mã OTP và cập nhật địa chỉ email mới cho người dùng đang đăng nhập. */
   async verifyAndChangeEmail(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -171,7 +171,7 @@ export class UserController {
     }
   }
 
-  /** Xóa trong UserController. */
+  /** Xóa tài khoản người dùng khỏi hệ thống theo ID. */
   async delete(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -187,7 +187,7 @@ export class UserController {
     }
   }
 
-  /** Xử lý tác vụ restore (UserController). */
+  /** Khôi phục tài khoản người dùng đã bị khóa hoặc vô hiệu hóa theo ID. */
   async restore(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -203,7 +203,7 @@ export class UserController {
     }
   }
 
-  /** Xử lý tác vụ admin update user (UserController). */
+  /** Cho phép quản trị viên cập nhật toàn bộ thông tin tài khoản, vai trò, trạng thái và thẻ của người dùng theo ID. */
   async adminUpdateUser(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -234,7 +234,7 @@ export class UserController {
     }
   }
 
-  /** Cập nhật access status (UserController). */
+  /** Cập nhật trạng thái ra/vào thư viện (`inside` hoặc `outside`) và camera ghi nhận gần nhất cho người dùng. */
   async updateAccessStatus(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -262,7 +262,7 @@ export class UserController {
     }
   }
 
-  /** Tải lên avatar (UserController). */
+  /** Kiểm tra định dạng/dung lượng ảnh (JPG, PNG, WebP tối đa 5MB) và tải lên ảnh đại diện mới cho người dùng. */
   async uploadAvatar(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -294,7 +294,7 @@ export class UserController {
     }
   }
 
-  /** Xóa avatar (UserController). */
+  /** Xóa ảnh đại diện hiện tại của người dùng đang đăng nhập. */
   async deleteAvatar(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {

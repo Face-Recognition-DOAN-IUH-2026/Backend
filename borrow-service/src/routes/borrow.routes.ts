@@ -144,30 +144,7 @@ router.post('/fines/pay', requireDynamicPermission('borrows', 'update'), async (
     next(error);
   }
 });
-
-const patronStatusMiddleware = requireRole(['patron', 'admin', 'staff']);
 
-// GET /patron/inside-status — Get patron inside library status
-router.get('/patron/inside-status', patronStatusMiddleware, async (req: AuthRequest, res, next) => {
-  try {
-    const userId = patronIdFrom(req.user);
-    const status = await getPatronAccessStatus(userId);
-    res.json({
-      inside: status.inside,
-      last_entry_at: status.lastEntryAt,
-      lastEntryAt: status.lastEntryAt,
-      expires_at: status.expiresAt,
-      expiresAt: status.expiresAt,
-      is_expired: status.isExpired,
-      isExpired: status.isExpired,
-      source: status.source,
-      max_entry_hours: config.maxEntryHours,
-      maxEntryHours: config.maxEntryHours,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
 
 // POST / — Single borrow by barcode scan
 router.post('/', requireRole(['patron', 'admin', 'staff']), async (req: AuthRequest, res, next) => {

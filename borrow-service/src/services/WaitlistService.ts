@@ -8,7 +8,7 @@ import { serializeBook, serializeBookWithStats } from './serializers';
 export class WaitlistService {
   private repo = new WaitlistRepository();
 
-  /** Xử lý tác vụ join waitlist (WaitlistService). */
+  /** Đăng ký độc giả vào hàng đợi chờ mượn cho một đầu sách và trả về thông tin mục hàng đợi vừa tạo. */
   async joinWaitlist(bookId: string, userId: string) {
     const entry = await this.repo.joinWaitlist(bookId, userId);
     return {
@@ -20,12 +20,12 @@ export class WaitlistService {
     };
   }
 
-  /** Hủy bỏ waitlist (WaitlistService). */
+  /** Hủy đăng ký hàng đợi chờ mượn sách của độc giả theo mã mục hàng đợi. */
   async cancelWaitlist(entryId: string, userId: string) {
     await this.repo.cancelWaitlist(entryId, userId);
   }
 
-  /** Liệt kê danh sách waitlist (WaitlistService). */
+  /** Liệt kê các đầu sách độc giả đang xếp hàng chờ hoặc đã được thông báo, kèm thống kê số lượng bản sao hiện có. */
   async listWaitlist(userId: string) {
     const waitlistRepo = AppDataSource.getRepository(Waitlist);
     const entries = await waitlistRepo.find({

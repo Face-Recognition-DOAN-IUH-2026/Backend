@@ -2,7 +2,7 @@ import { accessClient } from '../clients/serviceClients';
 
 const MAX_INSIDE_HOURS = 24;
 
-/** Xử lý tác vụ stale patron cleanup (stalePatronCleanup). */
+/** Kiểm tra danh sách độc giả đang ở trong thư viện quá số giờ tối đa cho phép và ép ghi nhận ra khỏi thư viện qua access-service. */
 export async function stalePatronCleanup(config: Record<string, any>): Promise<any> {
   const maxHours = config.max_inside_hours || MAX_INSIDE_HOURS;
 

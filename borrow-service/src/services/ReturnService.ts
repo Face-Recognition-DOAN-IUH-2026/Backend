@@ -11,7 +11,7 @@ import { configService } from './ConfigService';
 import { PaymentFinalization } from '../utils/fineCalculator';
 import { patronSummary } from '../utils/patron';
 
-/** Chuẩn hóa book code (ReturnService). */
+/** Chuẩn hóa mã sách hoặc ISBN bằng cách bỏ khoảng trắng, dấu gạch nối và phần thập phân thừa. */
 function normalizeBookCode(value: string) {
   return value
     .trim()
@@ -19,12 +19,12 @@ function normalizeBookCode(value: string) {
     .replace(/-/g, '')
     .replace(/\.0+$/, '');
 }
-/** Ghi nhận total (ReturnService). */
+/** Tính tổng tiền phạt quá hạn và phí bồi thường hư hỏng của một bản ghi mượn sách. */
 function recordTotal(record: any): number {
   return (Number(record?.fineAmount) || 0) + (Number(record?.damageFee) || 0);
 }
 
-/** Ghi nhận overdue days (ReturnService). */
+/** Tính số ngày quá hạn làm tròn lên dựa trên thời điểm trả thực tế và hạn trả dự kiến. */
 function recordOverdueDays(record: any): number {
   if (!record?.returnAt || !record?.dueAt) return 0;
   return Math.max(0, Math.ceil((new Date(record.returnAt).getTime() - new Date(record.dueAt).getTime()) / (1000 * 60 * 60 * 24)));
@@ -33,12 +33,12 @@ function recordOverdueDays(record: any): number {
 export class ReturnService {
   private repo: BorrowRepository;
 
-  /** Khởi tạo instance ReturnService. */
+  /** Khởi tạo dịch vụ trả sách với repository mượn/trả mặc định. */
   constructor() {
     this.repo = new BorrowRepository();
   }
 
-  /** Xử lý tác vụ maybe suspend card (ReturnService). */
+  /** Tự động khóa thẻ bạn đọc nếu còn nợ phí trả sách và số ngày quá hạn vượt ngưỡng cấu hình. */
   private async maybeSuspendCard(record: any) {
     try {
       const total = recordTotal(record);
@@ -53,7 +53,7 @@ export class ReturnService {
     }
   }
 
-  /** Xử lý trả sách by barcode (ReturnService). */
+  /** Thủ thư nhận trả một cuốn sách theo mã vạch bản sao, cập nhật tình trạng bản sao, phát sự kiện và khóa thẻ nếu quá hạn nặng. */
   async returnByBarcode(barcode: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
     const returnCondition = normalizeCondition(condition);
 
@@ -82,7 +82,7 @@ export class ReturnService {
     return serializeBorrowRecord(record);
   }
 
-  /** Xử lý trả sách by patron (ReturnService). */
+  /** Thủ thư nhận trả sách theo mã sinh viên và mã vạch/ISBN, kiểm tra bản ghi đang mượn, tính phạt và phát sự kiện trả sách. */
   async returnByPatron(studentCode: string, barcodeOrIsbn: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
     const returnCondition = normalizeCondition(condition);
     const patron = patronSummary(await lookupPatronByStudentCode(studentCode));
@@ -140,7 +140,7 @@ export class ReturnService {
     return serializeBorrowRecord(record);
   }
 
-  /** Xử lý tác vụ batch return (ReturnService). */
+  /** Xử lý trả hàng loạt nhiều cuốn sách của một độc giả và trả về kết quả thành công/thất bại cho từng mục. */
   async batchReturn(studentCode: string, items: Array<{ barcode_or_isbn: string; condition?: string | null; note?: string | null; is_paid_immediately?: boolean; payment_method?: string }>, userId?: string | null, userEmail?: string | null) {
     const patron = patronSummary(await lookupPatronByStudentCode(studentCode));
     const results: Array<{ barcode_or_isbn: string; status: string; message: string }> = [];
@@ -232,7 +232,7 @@ export class ReturnService {
     return { results, ok, fail };
   }
 
-  /** Xử lý trả sách by id (ReturnService). */
+  /** Thủ thư nhận trả sách trực tiếp theo ID phiếu mượn, cập nhật trạng thái bản sao, tính phạt và phát sự kiện liên quan. */
   async returnById(recordId: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
     const returnCondition = normalizeCondition(condition);
     const record = await this.repo.getBorrowRecordById(recordId);

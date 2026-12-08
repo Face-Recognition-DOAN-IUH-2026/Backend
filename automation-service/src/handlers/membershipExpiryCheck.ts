@@ -1,6 +1,6 @@
 import { userClient, notificationClient, emailClient } from '../clients/serviceClients';
 
-/** Xử lý tác vụ membership expiry check (membershipExpiryCheck). */
+/** Kiểm tra các thẻ thư viện sắp hết hạn trong số ngày cấu hình và gửi email cùng thông báo nhắc gia hạn cho bạn đọc. */
 export async function membershipExpiryCheck(taskConfig: Record<string, any>): Promise<any> {
   const daysBefore = taskConfig.days_before || 7;
 

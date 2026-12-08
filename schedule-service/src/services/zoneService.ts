@@ -22,7 +22,7 @@ export class ZoneService {
   private templates: Repository<StaffScheduleTemplate>;
   private audit: Repository<ScheduleAuditLog>;
 
-  /** Khởi tạo instance ZoneService. */
+  /** Khởi tạo dịch vụ quản lý khu vực với các repository khu vực, lịch trực, mẫu lịch và nhật ký kiểm toán. */
   constructor(
     zones: Repository<LibraryZone> = AppDataSource.getRepository(LibraryZone),
     schedules: Repository<StaffSchedule> = AppDataSource.getRepository(StaffSchedule),
@@ -35,7 +35,7 @@ export class ZoneService {
     this.audit = audit;
   }
 
-  /** Tạo mới zone (ZoneService). */
+  /** Tạo mới một khu vực thư viện, xóa cache danh sách khu vực và ghi nhận nhật ký kiểm toán. */
   async createZone(actorId: string, body: Partial<LibraryZone>) {
     const zone = await this.zones.save(this.zones.create(body));
     await RedisCacheService.del('schedule:zones:list');
@@ -43,7 +43,7 @@ export class ZoneService {
     return zone;
   }
 
-  /** Liệt kê danh sách zones (ZoneService). */
+  /** Lấy danh sách khu vực thư viện; ưu tiên đọc từ Redis cache, nếu chưa có thì truy vấn DB và lưu cache 1 giờ. */
   async listZones() {
     const cached = await RedisCacheService.get<LibraryZone[]>('schedule:zones:list');
     if (cached) return cached;
@@ -52,7 +52,7 @@ export class ZoneService {
     return zones;
   }
 
-  /** Cập nhật zone (ZoneService). */
+  /** Cập nhật thông tin khu vực theo ID, xóa cache danh sách và ghi nhận nhật ký kiểm toán. */
   async updateZone(actorId: string, id: string, body: Partial<LibraryZone>) {
     const zone = await this.zones.findOneBy({ id });
     if (!zone) throw new NotFoundError('Zone not found');
@@ -63,7 +63,7 @@ export class ZoneService {
     return saved;
   }
 
-  /** Xóa zone (ZoneService). */
+  /** Ngừng kích hoạt khu vực, xóa cache, hủy các lịch phân công và mẫu lịch đang hoạt động thuộc khu vực đó. */
   async deleteZone(actorId: string, id: string) {
     const zone = await this.zones.findOneBy({ id });
     if (!zone) throw new NotFoundError('Zone not found');

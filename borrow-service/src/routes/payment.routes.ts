@@ -6,7 +6,7 @@ import { PaymentService } from '../services/PaymentService';
 import { lookupPatronsByIds } from '../clients/UserServiceClient';
 import { verifySepayAuth } from './sepay.routes';
 
-/** Tạo mới payment router (payment.routes). */
+/** Khởi tạo Express router cho các API thanh toán tiền phạt: tạo đơn QR, đối soát, xác nhận thủ công, giả lập và nhận webhook từ cổng thanh toán. */
 export function createPaymentRouter(service: PaymentService = new PaymentService()): Router {
   const router = Router();
 

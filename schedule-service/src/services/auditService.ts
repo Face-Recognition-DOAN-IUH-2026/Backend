@@ -19,7 +19,7 @@ export class AuditService {
   private zones: Repository<LibraryZone>;
   private users: StaffClient;
 
-  /** Khởi tạo instance AuditService. */
+  /** Khởi tạo dịch vụ truy vấn nhật ký kiểm toán với các repository và client cần thiết. */
   constructor(
     audit: Repository<ScheduleAuditLog> = AppDataSource.getRepository(ScheduleAuditLog),
     users: StaffClient = new UserServiceClient(),
@@ -32,7 +32,7 @@ export class AuditService {
     this.zones = zones;
   }
 
-  /** Xử lý tác vụ audit logs (AuditService). */
+  /** Truy vấn danh sách nhật ký kiểm toán có phân trang, bộ lọc và bổ sung tên nhân viên, ca trực, khu vực. */
   async auditLogs(filters: {
     page?: number;
     limit?: number;
@@ -117,7 +117,7 @@ export class AuditService {
     return { items: enriched, total, page: p, limit: l, totalPages: Math.ceil(total / l) };
   }
 
-  /** Xử lý tác vụ audit stats (AuditService). */
+  /** Thống kê số lượng thao tác kiểm toán trong ngày, trong tuần, theo hành động, nhân viên và khung giờ. */
   async auditStats(filters: { fromDate?: string; toDate?: string }) {
     const today = localDate(new Date());
     const weekStart = localDate(new Date(Date.now() - new Date().getDay() * 86400000));

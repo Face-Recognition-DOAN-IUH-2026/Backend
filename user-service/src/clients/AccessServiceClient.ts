@@ -10,7 +10,7 @@ interface RequestOptions {
 
 export const accessCircuit = new CircuitBreaker(3, 30_000);
 
-/** Xử lý tác vụ request (AccessServiceClient). */
+/** Gửi yêu cầu HTTP nội bộ tới access-service kèm service token, timeout và cơ chế circuit breaker. */
 async function request(url: string, options: RequestOptions = {}): Promise<any> {
   if (!accessCircuit.canRequest()) {
     throw new Error('Access-service temporarily unavailable');
@@ -44,7 +44,7 @@ async function request(url: string, options: RequestOptions = {}): Promise<any> 
 }
 
 export const accessServiceClient = {
-  /** Lấy thông tin daily stats (AccessServiceClient). */
+  /** Lấy thống kê ra/vào thư viện trong ngày từ access-service gồm số người đang ở trong, lượt vào và lượt ra. */
   async getDailyStats(): Promise<{
     active_inside: number;
     today_entries: number;
@@ -58,7 +58,7 @@ export const accessServiceClient = {
     };
   },
 
-  /** Lấy thông tin patron status (AccessServiceClient). */
+  /** Lấy trạng thái hiện tại của bạn đọc trong thư viện ('inside' hoặc 'outside'), mặc định trả về 'outside' nếu lỗi. */
   async getPatronStatus(patronId: string): Promise<string> {
     try {
       const result = await request(`${config.accessServiceUrl}/internal/access/patrons/${encodeURIComponent(patronId)}/status`);
@@ -68,7 +68,7 @@ export const accessServiceClient = {
     }
   },
 
-  /** Thiết lập patron status (AccessServiceClient). */
+  /** Cập nhật trạng thái hiện diện ('inside' hoặc 'outside') của bạn đọc sang access-service kèm mã camera. */
   async setPatronStatus(patronId: string, status: 'inside' | 'outside', cameraId?: string): Promise<void> {
     await request(`${config.accessServiceUrl}/internal/access/patrons/${encodeURIComponent(patronId)}/status`, {
       method: 'POST',

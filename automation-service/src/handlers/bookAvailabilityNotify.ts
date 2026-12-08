@@ -1,7 +1,7 @@
 import { borrowClient, notificationClient } from '../clients/serviceClients';
 import { AutomationEvent } from '../events/EventBus';
 
-/** Xử lý tác vụ book availability notify (bookAvailabilityNotify). */
+/** Khi có sự kiện trả sách, lấy danh sách độc giả đang chờ cuốn sách đó, gửi thông báo có sách và đánh dấu hàng chờ đã được thông báo. */
 export async function bookAvailabilityNotify(
   _cfg: Record<string, any>,
   event?: AutomationEvent

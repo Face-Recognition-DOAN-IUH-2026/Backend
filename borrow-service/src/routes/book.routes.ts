@@ -14,13 +14,13 @@ const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 router.use(auth);
 
-/** Chuẩn hóa row value (book.routes). */
+/** Chuẩn hóa giá trị ô dữ liệu từ Excel thành chuỗi đã cắt khoảng trắng hai đầu, trả về chuỗi rỗng nếu null hoặc undefined. */
 function normalizeRowValue(value: unknown) {
   if (value === null || value === undefined) return '';
   return String(value).trim();
 }
 
-/** Chuẩn hóa isbn cell (book.routes). */
+/** Đọc và chuẩn hóa mã ISBN từ ô Excel bằng cách xóa khoảng trắng và phần thập phân `.0` thừa do Excel tự định dạng số. */
 function normalizeIsbnCell(cell: ExcelJS.Cell) {
   const raw = cell.text || normalizeRowValue(cell.value);
   return raw
@@ -46,7 +46,7 @@ export interface ParsedBookRow {
   line: number;
 }
 
-/** Phân tích cú pháp excel rows (book.routes). */
+/** Đọc buffer file Excel nhập sách, ánh xạ các cột tiêu đề (ISBN, số lượng, đơn giá, thông tin sách) và trả về danh sách các dòng hợp lệ. */
 function parseExcelRows(buffer: Buffer): Promise<ParsedBookRow[]> {
   return new Promise(async (resolve, reject) => {
     try {

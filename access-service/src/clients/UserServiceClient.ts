@@ -32,7 +32,7 @@ const MAX_FALLBACK_LOOKUPS = 25;
 const BATCH_ROUTE_MISSING_STATUSES = [404, 405];
 
 export class UserServiceClient {
-  /** Lấy thông tin user (UserServiceClient). */
+  /** Gọi user-service lấy thông tin tóm tắt của một độc giả theo ID (có circuit breaker và retry). Trả về null nếu không tìm thấy hoặc lỗi. */
   async getUser(id: string, timeoutMs: number = 3000): Promise<UserSummary | null> {
     if (!circuit.canRequest()) return null;
     try {
@@ -58,7 +58,7 @@ export class UserServiceClient {
     }
   }
 
-  /** Lấy thông tin users (UserServiceClient). */
+  /** Lấy thông tin nhiều độc giả cùng lúc qua endpoint batch của user-service, tự động fallback gọi lẻ nếu thiếu route batch. */
   async getUsers(ids: string[]): Promise<Map<string, UserSummary>> {
     const uniqueIds = [...new Set(ids.filter(Boolean))];
     if (uniqueIds.length === 0) return new Map();
