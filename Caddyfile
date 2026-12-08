@@ -8,6 +8,17 @@
 {$API_DOMAIN} {
 	encode gzip
 
+	# Giữ header CORS khi upstream gateway trả 502/503/504 để FE nhận đúng mã lỗi HTTP
+	handle_errors {
+		@allowed_origin header_regexp origin Origin ^https://([a-z0-9-]+\.)*vercel\.app$|^https?://([a-z0-9-]+\.)*duckdns\.org(:\d+)?$
+		header @allowed_origin Access-Control-Allow-Origin "{re.origin.0}"
+		header @allowed_origin Access-Control-Allow-Credentials "true"
+		header @allowed_origin Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+		header @allowed_origin Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With, Accept, Origin, X-Request-ID"
+		header @allowed_origin Vary "Origin"
+		respond "{err.status_code} {err.status_text}"
+	}
+
 	reverse_proxy gateway:80 {
 		flush_interval -1
 	}

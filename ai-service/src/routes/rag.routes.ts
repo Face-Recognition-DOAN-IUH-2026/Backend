@@ -27,15 +27,6 @@ const upload = multer({
   },
 });
 
-/**
- * @swagger
- * /ai/rag/upload:
- *   post:
- *     summary: Upload document to RAG Knowledge Base (Admin only)
- *     tags: [AI RAG]
- *     security:
- *       - bearerAuth: []
- */
 router.post(
   '/upload',
   requireRole(['admin']),
@@ -95,15 +86,6 @@ router.post(
   },
 );
 
-/**
- * @swagger
- * /ai/rag/documents:
- *   get:
- *     summary: List documents in RAG Knowledge Base (Admin/Staff)
- *     tags: [AI RAG]
- *     security:
- *       - bearerAuth: []
- */
 router.get('/documents', requireRole(['admin', 'staff']), async (_req: AuthRequest, res: Response) => {
   try {
     const docs = await ragService.listDocuments();
@@ -114,15 +96,6 @@ router.get('/documents', requireRole(['admin', 'staff']), async (_req: AuthReque
   }
 });
 
-/**
- * @swagger
- * /ai/rag/documents/{source}:
- *   delete:
- *     summary: Delete document from RAG Knowledge Base (Admin only)
- *     tags: [AI RAG]
- *     security:
- *       - bearerAuth: []
- */
 router.delete('/documents/:source', requireRole(['admin']), async (req: AuthRequest, res: Response) => {
   try {
     const source = req.params.source;

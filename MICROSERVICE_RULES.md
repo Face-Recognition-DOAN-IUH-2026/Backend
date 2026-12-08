@@ -64,7 +64,7 @@
 
 - Each service should expose an alive endpoint.
 - Services with dependencies should expose readiness checks when possible.
-- Smoke checks after changes should include gateway `/healthz`, `/openapi.json`, auth login, face login, access stats, and borrow books.
+- Smoke checks after changes should include gateway `/healthz`, auth login, face login, access stats, and borrow books.
 - Run `node scripts/check-service-boundaries.js` before pushing service-boundary changes.
 
 ## 10. Validation And Shutdown
