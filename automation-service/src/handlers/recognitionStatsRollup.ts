@@ -1,7 +1,7 @@
 import { accessClient } from '../clients/serviceClients';
 import { toUtcDateStr } from '../../../shared/utils/date';
 
-/** Xử lý tác vụ recognition stats rollup (recognitionStatsRollup). */
+/** Tổng hợp dữ liệu thống kê nhận diện khuôn mặt theo ngày (mặc định là ngày hôm qua) thông qua access-service. */
 export async function recognitionStatsRollup(config: Record<string, any>): Promise<any> {
   let targetDate = config?.target_date;
   if (!targetDate) {

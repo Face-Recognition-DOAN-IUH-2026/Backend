@@ -4,12 +4,9 @@ import cors from 'cors';
 import { config } from './config';
 import { AppDataSource } from './data-source';
 import aiRoutes from './routes/ai.routes';
-import cardParserRouter from './routes/card-parser';
-import bookParserRouter from './routes/book-parser';
 import patronChatRouter from './routes/chat.patron';
 import staffChatRouter from './routes/chat.staff';
 import adminChatRouter from './routes/chat.admin';
-import companionRouter from './routes/companion';
 import legacyChatRouter from './routes/chat.legacy';
 import sessionRouter from './routes/session.routes';
 import ragRouter from './routes/rag.routes';
@@ -62,9 +59,6 @@ app.get('/ai/health', async (_req, res) => {
   });
 });
 
-// Companion streaming (SSE) — used by AIWidget store: POST /api/ai/companion/stream
-app.use('/ai/companion', auth, companionRouter);
-
 // Legacy unified chat endpoint: POST /api/ai/chat (backward compatibility)
 // The gateway docs previously showed POST /api/ai/chat → keep alias to avoid 404
 app.use('/ai/chat', auth, legacyChatRouter);
@@ -73,16 +67,6 @@ app.use('/ai/chat', auth, legacyChatRouter);
 app.use('/ai/patrons/chat', auth, requireRole(['patron']), patronChatRouter);
 app.use('/ai/staff/chat', auth, requireRole(['admin', 'staff']), staffChatRouter);
 app.use('/ai/admin/chat', auth, requireRole(['admin']), adminChatRouter);
-
-// Card text parsing (OCR result -> structured data via LLM)
-// NOTE: Public endpoint — used during registration BEFORE login, so no auth required.
-// Must be registered BEFORE the auth-protected /ai catch-all below.
-app.use('/ai', cardParserRouter);
-// NOTE: do NOT put requireRole(['admin','staff']) on this /ai mount. Express runs
-// the middleware chain for every request matching the /ai prefix, so a 403 from
-// requireRole would also block patron routes mounted below (/ai/recommendations/patron,
-// /ai/sessions). The role guard now lives on book-parser's own route.
-app.use('/ai', auth, bookParserRouter);
 
 // AI routes - /ai/command-center/*, /ai/insights/* are guarded per-route with
 // requireRole(['admin','staff']); /ai/recommendations/patron/:studentCode and
@@ -131,7 +115,6 @@ async function start() {
       console.log(`  Patron Chat:   /ai/patrons/chat (requireRole: patron)`);
       console.log(`  Staff Chat:    /ai/staff/chat (requireRole: admin, staff)`);
       console.log(`  Admin Chat:    /ai/admin/chat (requireRole: admin)`);
-      console.log(`  Command Center: /ai/command-center/*`);
       console.log(`  LLM (primary):    ${config.llm.model} @ ${config.llm.baseUrl}`);
       if (config.openRouter.apiKey) console.log(`  LLM (fallback):   ${config.openRouter.model} @ OpenRouter`);
     });

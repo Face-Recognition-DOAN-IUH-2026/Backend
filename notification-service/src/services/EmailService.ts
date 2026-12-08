@@ -4,7 +4,7 @@ import { config } from '../config';
 export class EmailService {
   private transporter: nodemailer.Transporter;
 
-  /** Khởi tạo instance EmailService. */
+  /** Khởi tạo dịch vụ gửi email với cấu hình SMTP mặc định từ biến môi trường. */
   constructor() {
     this.transporter = nodemailer.createTransport({
       host: config.smtp.host,
@@ -19,14 +19,14 @@ export class EmailService {
     });
   }
 
-  /** Xác thực connection (EmailService). */
+  /** Kiểm tra kết nối tới máy chủ SMTP và ném lỗi nếu xác thực thất bại. */
   async verifyConnection(): Promise<void> {
     const ok = await this.transporter.verify();
     if (!ok) throw new Error('SMTP connection verification failed');
     console.log('[EmailService] SMTP connection verified');
   }
 
-  /** Cập nhật config (EmailService). */
+  /** Cập nhật cấu hình SMTP động và khởi tạo lại transporter gửi email khi nhận thiết lập mới. */
   updateConfig(newSmtp: {
     host?: string;
     port?: number | string;
@@ -56,7 +56,7 @@ export class EmailService {
     console.log(`[EmailService] SMTP transporter updated dynamically: ${config.smtp.host}:${config.smtp.port}, secure=${config.smtp.secure}`);
   }
 
-  /** Gửi password reset code (EmailService). */
+  /** Gửi email chứa mã OTP 6 chữ số (hiệu lực 15 phút) để đặt lại mật khẩu cho người dùng. */
   async sendPasswordResetCode(toEmail: string, code: string): Promise<void> {
     console.log(`[EmailService] Sending password reset to: ${toEmail}`);
     const mailOptions = {
@@ -102,7 +102,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     console.log(`[EmailService] Email sent successfully: ${info.messageId}`);
   }
 
-  /** Gửi overdue email (EmailService). */
+  /** Gửi email nhắc nhở độc giả trả cuốn sách đã quá hạn kèm số ngày quá hạn. */
   async sendOverdueEmail(toEmail: string, bookTitle: string, daysOverdue: number): Promise<void> {
     console.log(`[EmailService] Sending overdue email to: ${toEmail}, book: ${bookTitle}, days: ${daysOverdue}`);
     const mailOptions = {
@@ -138,7 +138,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     await this.transporter.sendMail(mailOptions);
   }
 
-  /** Gửi fine email (EmailService). */
+  /** Gửi email thông báo khoản phí phạt quá hạn cùng hướng dẫn thanh toán để mở khóa thẻ thư viện. */
   async sendFineEmail(toEmail: string, bookTitle: string, fineAmount: number, daysOverdue: number): Promise<void> {
     console.log(`[EmailService] Sending fine email to: ${toEmail}, book: ${bookTitle}, fine: ${fineAmount}`);
     const mailOptions = {
@@ -186,7 +186,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     await this.transporter.sendMail(mailOptions);
   }
 
-  /** Gửi membership expiry email (EmailService). */
+  /** Gửi email cảnh báo thẻ thành viên sắp hết hạn và hướng dẫn gia hạn tại thư viện. */
   async sendMembershipExpiryEmail(toEmail: string, expiryDate: Date): Promise<void> {
     console.log(`[EmailService] Sending membership expiry email to: ${toEmail}, expiry: ${expiryDate}`);
     const formattedDate = expiryDate.toLocaleDateString('vi-VN');
@@ -222,7 +222,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     await this.transporter.sendMail(mailOptions);
   }
 
-  /** Gửi email verification code (EmailService). */
+  /** Gửi email chứa mã OTP (hiệu lực 15 phút) để xác thực địa chỉ email của người dùng. */
   async sendEmailVerificationCode(toEmail: string, code: string): Promise<void> {
     console.log(`[EmailService] Sending email verification OTP to: ${toEmail}`);
     const mailOptions = {
@@ -252,7 +252,7 @@ Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua emai
     await this.transporter.sendMail(mailOptions);
   }
 
-  /** Gửi email change code (EmailService). */
+  /** Gửi email chứa mã OTP (hiệu lực 15 phút) để xác nhận yêu cầu thay đổi sang địa chỉ email mới. */
   async sendEmailChangeCode(toEmail: string, code: string): Promise<void> {
     console.log(`[EmailService] Sending email change OTP to: ${toEmail}`);
     const mailOptions = {
@@ -299,7 +299,7 @@ Neu ban khong thuc hien yeu cau nay, vui long bo qua email.
     await this.transporter.sendMail(mailOptions);
   }
 
-  /** Gửi password change otp (EmailService). */
+  /** Gửi email chứa mã OTP bảo mật (hiệu lực 10 phút) để xác thực yêu cầu đổi mật khẩu. */
   async sendPasswordChangeOtp(toEmail: string, code: string): Promise<void> {
     console.log(`[EmailService] Sending password change OTP to: ${toEmail}`);
     const mailOptions = {
@@ -338,7 +338,7 @@ Neu ban khong thuc hien yeu cau nay, vui long bo qua email.
     await this.transporter.sendMail(mailOptions);
   }
 
-  /** Gửi password changed alert (EmailService). */
+  /** Gửi email cảnh báo an ninh thông báo thời điểm mật khẩu tài khoản vừa được thay đổi. */
   async sendPasswordChangedAlert(toEmail: string): Promise<void> {
     console.log(`[EmailService] Sending password changed alert to: ${toEmail}`);
     const timeStr = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });

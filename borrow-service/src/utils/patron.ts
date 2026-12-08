@@ -1,13 +1,13 @@
 import { HttpError } from '../../../shared/error-handler';
 import { PatronSummary } from '../clients/UserServiceClient';
 
-/** Xử lý tác vụ patron id from (patron). */
+/** Trích xuất mã định danh độc giả từ thông tin người dùng đã xác thực, ném lỗi 401 nếu thiếu ID. */
 export function patronIdFrom(user: { id?: string } | null | undefined): string {
   if (!user?.id) throw new HttpError(401, 'Invalid or expired token');
   return user.id;
 }
 
-/** Xử lý tác vụ patron summary (patron). */
+/** Kiểm tra tính hợp lệ của ID (UUID) và mã sinh viên rồi chuẩn hóa dữ liệu tóm tắt độc giả về định dạng snake_case thống nhất. */
 export function patronSummary(patron: PatronSummary | any) {
   const id = patron.id;
   const studentCode = patron.student_code || patron.studentCode;

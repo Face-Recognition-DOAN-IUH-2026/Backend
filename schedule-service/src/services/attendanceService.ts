@@ -41,7 +41,7 @@ export class AttendanceService {
   private users: StaffClient;
   private geofenceSvc: GeofenceVerifier;
 
-  /** Khởi tạo instance AttendanceService. */
+  /** Khởi tạo dịch vụ chấm công với các repository, client nhân viên và dịch vụ định vị cần thiết. */
   constructor(
     attendance: Repository<StaffAttendance> = AppDataSource.getRepository(StaffAttendance),
     schedules: Repository<StaffSchedule> = AppDataSource.getRepository(StaffSchedule),
@@ -60,7 +60,7 @@ export class AttendanceService {
     this.geofenceSvc = geofenceSvc;
   }
 
-  /** Xử lý tác vụ admin fix attendance (AttendanceService). */
+  /** Cho phép quản trị viên chỉnh sửa trực tiếp thời gian vào/ra hoặc trạng thái chấm công của lịch trực và ghi nhật ký kiểm toán. */
   async adminFixAttendance(actorId: string, scheduleId: string, body: { checkInAt?: string; checkOutAt?: string; status?: string }) {
     const schedule = await this.schedules.findOneBy({ id: scheduleId });
     if (!schedule) throw new NotFoundError('Assignment not found');
@@ -86,7 +86,7 @@ export class AttendanceService {
     return att;
   }
 
-  /** Kiểm tra out (AttendanceService). */
+  /** Ghi nhận giờ ra ca cho nhân viên, đánh dấu hoàn thành hoặc về sớm so với giờ kết thúc ca và cập nhật trạng thái lịch trực. */
   async checkOut(staffId: string, id: string) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, id);
     const item = await this.attendance.findOneBy({ scheduleId: id });
@@ -104,7 +104,7 @@ export class AttendanceService {
     return { schedule, attendance: item };
   }
 
-  /** Xử lý tác vụ auto checkout stale assignments (AttendanceService). */
+  /** Tự động chốt ca cho các lịch trực đang thực hiện nhưng đã quá giờ kết thúc ca mà nhân viên chưa check-out. */
   async autoCheckoutStaleAssignments() {
     const now = new Date();
     const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -139,7 +139,7 @@ export class AttendanceService {
     return { checkedOut };
   }
 
-  /** Kiểm tra in (AttendanceService). */
+  /** Thực hiện điểm danh vào ca trong khung giờ mở cửa (trước 45 phút), xác thực vị trí GPS qua geofence và cập nhật trạng thái đúng giờ hoặc đi trễ. */
   async checkIn(staffId: string, id: string, method = 'web', lat?: number, lng?: number) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, id);
     if (schedule.status === 'cancelled' || schedule.status === 'completed') {
@@ -195,7 +195,7 @@ export class AttendanceService {
     };
   }
 
-  /** Xử lý tác vụ request manual check in (AttendanceService). */
+  /** Gửi yêu cầu điểm danh thủ công kèm lý do khi nhân viên chưa thể check-in bình thường và phát sự kiện thông báo. */
   async requestManualCheckIn(assignmentId: string, staffId: string, note: string) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, assignmentId);
     if (schedule.status === 'cancelled' || schedule.status === 'completed') {
@@ -222,7 +222,7 @@ export class AttendanceService {
     return item;
   }
 
-  /** Phê duyệt manual check in (AttendanceService). */
+  /** Quản trị viên duyệt yêu cầu điểm danh thủ công (cấm tự duyệt), xác thực lại vị trí GPS nếu khu vực có geofence và cập nhật trạng thái lịch trực. */
   async approveManualCheckIn(
     adminId: string,
     attendanceId: string,
@@ -281,7 +281,7 @@ export class AttendanceService {
     return att;
   }
 
-  /** Từ chối manual check in (AttendanceService). */
+  /** Từ chối yêu cầu điểm danh thủ công đang chờ duyệt kèm lý do và ghi nhật ký kiểm toán. */
   async rejectManualCheckIn(adminId: string, attendanceId: string, reason: string) {
     const att = await this.attendance.findOneBy({ id: attendanceId });
     if (!att) throw new NotFoundError('Attendance record not found');
@@ -294,7 +294,7 @@ export class AttendanceService {
     return att;
   }
 
-  /** Liệt kê danh sách manual check in requests (AttendanceService). */
+  /** Lấy danh sách yêu cầu điểm danh thủ công theo trạng thái kèm thông tin nhân viên và lịch trực liên quan. */
   async listManualCheckInRequests(status?: string) {
     const where: any = {};
     if (status) {

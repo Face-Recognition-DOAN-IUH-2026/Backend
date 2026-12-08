@@ -42,27 +42,27 @@ export class BorrowRepository {
 
   // ==== Book delegation ====
 
-  /** Lấy thông tin book by isbn (BorrowRepository). */
+  /** Tìm đầu sách theo mã ISBN (bỏ qua dấu gạch ngang và khoảng trắng), kèm danh sách bản sao. */
   getBookByIsbn(isbn: string) {
     return this.bookRepo.getBookByIsbn(isbn);
   }
 
-  /** Lấy thông tin book by normalized isbn (BorrowRepository). */
+  /** Tìm đầu sách theo mã ISBN đã chuẩn hóa sẵn, kèm danh sách bản sao. */
   getBookByNormalizedIsbn(isbn: string) {
     return this.bookRepo.getBookByNormalizedIsbn(isbn);
   }
 
-  /** Lấy thông tin book by id (BorrowRepository). */
+  /** Tìm đầu sách theo mã định danh, kèm danh sách bản sao. */
   getBookById(id: string) {
     return this.bookRepo.getBookById(id);
   }
 
-  /** Liệt kê danh sách books (BorrowRepository). */
+  /** Lấy danh sách đầu sách có phân trang và tìm kiếm theo ISBN, tên sách hoặc tác giả, kèm thống kê số bản sao. */
   async listBooks(skip = 0, limit = 20, search?: string) {
     return this.bookRepo.listBooks(skip, limit, search);
   }
 
-  /** Tạo mới book (BorrowRepository). */
+  /** Tạo mới một đầu sách với mã ISBN đã chuẩn hóa và các thông tin biên mục bổ sung. */
   async createBook(
     isbn: string,
     title: string,
@@ -86,7 +86,7 @@ export class BorrowRepository {
     return this.bookRepo.createBook(isbn, title, author, coverUrl, shelfLocation, extra);
   }
 
-  /** Xử lý tác vụ upsert book (BorrowRepository). */
+  /** Tạo mới hoặc cập nhật thông tin đầu sách dựa trên mã ISBN, trả về bản ghi sách và cờ cho biết có tạo mới hay không. */
   async upsertBook(
     isbn: string,
     title: string,
@@ -109,35 +109,35 @@ export class BorrowRepository {
     return this.bookRepo.upsertBook(isbn, title, author, coverUrl, extra);
   }
 
-  /** Cập nhật book (BorrowRepository). */
+  /** Cập nhật thông tin biên mục, vị trí kệ hoặc giá bìa của một đầu sách theo mã định danh. */
   async updateBook(bookId: string, fields: Partial<Pick<Book, 'title' | 'subtitle' | 'author' | 'coverUrl' | 'publisher' | 'publishedDate' | 'description' | 'pageCount' | 'categories' | 'averageRating' | 'language' | 'shelfLocation' | 'price'>>): Promise<Book | null> {
     return this.bookRepo.updateBook(bookId, fields);
   }
 
-  /** Lấy thông tin books by isbns (BorrowRepository). */
+  /** Tìm hàng loạt đầu sách theo danh sách mã ISBN và trả về Map ánh xạ từ ISBN sang bản ghi sách. */
   async getBooksByIsbns(isbns: string[]) {
     return this.bookRepo.getBooksByIsbns(isbns);
   }
 
-  /** Xóa book and copies (BorrowRepository). */
+  /** Xóa một đầu sách cùng toàn bộ bản sao và các bản ghi mượn trả liên quan. */
   async deleteBookAndCopies(bookId: string): Promise<void> {
     await this.recordRepo.deleteBookAndCopiesRecords(bookId);
     await this.bookRepo.deleteBookAndCopies(bookId);
   }
 
-  /** Xử lý tác vụ bulk delete books (BorrowRepository). */
+  /** Xóa hàng loạt đầu sách cùng toàn bộ bản sao và bản ghi mượn trả liên quan theo danh sách mã định danh. */
   async bulkDeleteBooks(bookIds: string[]): Promise<{ deleted: number; errors: string[] }> {
     // Preserve original behaviour: also delete borrow records for the books.
     await this.recordRepo.bulkDeleteBooksRecords(bookIds);
     return this.bookRepo.bulkDeleteBooks(bookIds);
   }
 
-  /** Xử lý tác vụ bulk update book prices (BorrowRepository). */
+  /** Cập nhật hàng loạt giá bìa cho danh sách đầu sách và trả về số lượng bản ghi đã cập nhật. */
   async bulkUpdateBookPrices(bookIds: string[], price: number) {
     return this.bookRepo.bulkUpdateBookPrices(bookIds, price);
   }
 
-  /** Lấy thông tin aggregate stats (BorrowRepository). */
+  /** Thống kê tổng số bản sao, số bản đang sẵn sàng, số bản đang được mượn và số đầu sách đã hết bản sao khả dụng. */
   async getAggregateStats() {
     const row = await this.copies.createQueryBuilder('copy')
       .select('COUNT(copy.id)', 'total')
@@ -153,7 +153,7 @@ export class BorrowRepository {
     return { totalCopies, availableCopies, borrowedCopies: totalCopies - availableCopies, outOfStockBooks };
   }
 
-  /** Lấy thông tin condition distribution (BorrowRepository). */
+  /** Thống kê phân bố số lượng bản sao sách theo từng mức tình trạng và trạng thái lưu thông. */
   async getConditionDistribution(): Promise<{
     conditions: Record<string, number>;
     statuses: Record<string, number>;
@@ -185,7 +185,7 @@ export class BorrowRepository {
     return { conditions, statuses, total_copies: total };
   }
 
-  /** Lấy thông tin condition attention (BorrowRepository). */
+  /** Lấy thống kê và danh sách các bản sao hư hỏng hoặc bị mất cần thủ thư xử lý kèm hành động đề xuất. */
   async getConditionAttention(limit = 200): Promise<{
     summary: { minor_damage: number; major_damage: number; lost: number; maintenance: number; disposed: number; total: number };
     items: Array<{ copy: BookCopy; book: Book | null; recommendation: { action: string; label: string; reason: string } }>;
@@ -224,7 +224,7 @@ export class BorrowRepository {
     return { summary, items };
   }
 
-  /** Lấy thông tin inventory stats (BorrowRepository). */
+  /** Thống kê tổng quan kho sách gồm số đầu sách, bản sao theo trạng thái/tình trạng, thể loại, độ phủ giá và lượt nhập 30 ngày qua. */
   async getInventoryStats(): Promise<{
     books_total: number;
     copies_total: number;
@@ -331,27 +331,27 @@ export class BorrowRepository {
 
   // ==== Copy delegation ====
 
-  /** Lấy thông tin copy by barcode (BorrowRepository). */
+  /** Tìm bản sao sách theo mã barcode (bỏ qua dấu gạch ngang, khoảng trắng và chữ hoa/thường), kèm thông tin đầu sách. */
   getCopyByBarcode(barcode: string) {
     return this.copyRepo.getCopyByBarcode(barcode);
   }
 
-  /** Lấy thông tin copy by id (BorrowRepository). */
+  /** Tìm bản sao sách theo mã định danh, kèm thông tin đầu sách. */
   getCopyById(id: string) {
     return this.copyRepo.getCopyById(id);
   }
 
-  /** Lấy thông tin copies by ids (BorrowRepository). */
+  /** Lấy danh sách bản sao sách theo tập hợp mã định danh và trả về Map ánh xạ từ id sang bản sao kèm đầu sách. */
   async getCopiesByIds(ids: string[]): Promise<Map<string, BookCopy & { book: Book }>> {
     return this.copyRepo.getCopiesByIds(ids);
   }
 
-  /** Lấy thông tin available copy (BorrowRepository). */
+  /** Tìm một bản sao đang sẵn sàng cho mượn (trạng thái `available`, không bị mất) của đầu sách, ưu tiên bản cũ nhất. */
   async getAvailableCopy(bookId: string) {
     return this.copyRepo.getAvailableCopy(bookId);
   }
 
-  /** Tạo mới copy (BorrowRepository). */
+  /** Tạo mới một bản sao sách với mã barcode đã chuẩn hóa, vị trí kệ và tình trạng/trạng thái mặc định. */
   async createCopy(
     bookId: string,
     barcode: string,
@@ -361,129 +361,129 @@ export class BorrowRepository {
     return this.copyRepo.createCopy(bookId, barcode, shelfLocation, options);
   }
 
-  /** Liệt kê danh sách copies by book (BorrowRepository). */
+  /** Liệt kê toàn bộ bản sao của một đầu sách, sắp xếp theo mã barcode tăng dần. */
   listCopiesByBook(bookId: string) {
     return this.copyRepo.listCopiesByBook(bookId);
   }
 
-  /** Cập nhật copy (BorrowRepository). */
+  /** Cập nhật tình trạng, trạng thái, vị trí kệ hoặc barcode của bản sao và tự động đồng bộ cờ `isAvailable`. */
   async updateCopy(id: string, fields: { condition?: string; status?: string; shelfLocation?: string | null; barcode?: string }) {
     return this.copyRepo.updateCopy(id, fields);
   }
 
-  /** Tạo mới copies batch with skip (BorrowRepository). */
+  /** Nhập hàng loạt bản sao cho một đầu sách, tự động bỏ qua các mã barcode đã tồn tại trong hệ thống. */
   async createCopiesBatchWithSkip(bookId: string, barcodes: string[], shelfLocation?: string | null) {
     return this.copyRepo.createCopiesBatchWithSkip(bookId, barcodes, shelfLocation);
   }
 
-  /** Thiết lập copy available (BorrowRepository). */
+  /** Cập nhật trạng thái sẵn sàng cho bản sao và đồng bộ lại cờ `isAvailable` của đầu sách tương ứng. */
   async setCopyAvailable(copy: BookCopy, isAvailable: boolean) {
     return this.copyRepo.setCopyAvailable(copy, isAvailable);
   }
 
-  /** Đếm số lượng copies (BorrowRepository). */
+  /** Đếm tổng số bản sao (hoặc chỉ các bản sao đang sẵn sàng) của một đầu sách. */
   async countCopies(bookId: string, availableOnly = false) {
     return this.copyRepo.countCopies(bookId, availableOnly);
   }
 
-  /** Lấy thông tin copy barcodes by book id (BorrowRepository). */
+  /** Lấy danh sách mã barcode của toàn bộ bản sao thuộc một đầu sách theo thứ tự tăng dần. */
   async getCopyBarcodesByBookId(bookId: string): Promise<string[]> {
     return this.copyRepo.getCopyBarcodesByBookId(bookId);
   }
 
-  /** Lấy thông tin max barcode number for book (BorrowRepository). */
+  /** Lấy số thứ tự lớn nhất từ các mã barcode có tiền tố `LIB` của một đầu sách để sinh mã tiếp theo. */
   async getMaxBarcodeNumberForBook(book: Book) {
     return this.copyRepo.getMaxBarcodeNumberForBook(book);
   }
 
-  /** Lấy thông tin available copies by barcode desc (BorrowRepository). */
+  /** Lấy danh sách bản sao đang sẵn sàng của một đầu sách, sắp xếp theo mã barcode giảm dần. */
   async getAvailableCopiesByBarcodeDesc(bookId: string) {
     return this.copyRepo.getAvailableCopiesByBarcodeDesc(bookId);
   }
 
-  /** Xóa copies (BorrowRepository). */
+  /** Xóa danh sách các bản sao sách khỏi cơ sở dữ liệu. */
   deleteCopies(copies: BookCopy[]) {
     return this.copyRepo.deleteCopies(copies);
   }
 
-  /** Lấy thông tin copies by barcodes (BorrowRepository). */
+  /** Tìm hàng loạt bản sao sách theo danh sách barcode, trả về Map ánh xạ từ barcode sang bản sao kèm đầu sách. */
   async getCopiesByBarcodes(barcodes: string[]): Promise<Map<string, BookCopy & { book: Book }>> {
     return this.copyRepo.getCopiesByBarcodes(barcodes);
   }
 
-  /** Lấy thông tin copy counts by book ids (BorrowRepository). */
+  /** Thống kê tổng số bản sao và số bản sao đang sẵn sàng cho từng đầu sách trong danh sách. */
   async getCopyCountsByBookIds(bookIds: string[]): Promise<Map<string, { total: number; available: number }>> {
     return this.copyRepo.getCopyCountsByBookIds(bookIds);
   }
 
   // ==== BorrowRecord delegation ====
 
-  /** Lấy thông tin active borrow (BorrowRepository). */
+  /** Tìm một bản ghi đang mượn chưa trả của bạn đọc đối với đầu sách chỉ định, kèm thông tin sách và bản sao. */
   async getActiveBorrow(patronId: string, bookId: string) {
     return this.recordRepo.getActiveBorrow(patronId, bookId);
   }
 
-  /** Lấy thông tin active borrows by patron and book (BorrowRepository). */
+  /** Lấy tất cả bản ghi đang mượn chưa trả của một bạn đọc đối với một đầu sách, sắp xếp mới nhất trước. */
   async getActiveBorrowsByPatronAndBook(patronId: string, bookId: string) {
     return this.recordRepo.getActiveBorrowsByPatronAndBook(patronId, bookId);
   }
 
-  /** Lấy thông tin active borrow by copy (BorrowRepository). */
+  /** Tìm bản ghi đang mượn chưa trả gắn với một bản sao sách cụ thể. */
   async getActiveBorrowByCopy(copyId: string) {
     return this.recordRepo.getActiveBorrowByCopy(copyId);
   }
 
-  /** Lấy thông tin borrow record by id (BorrowRepository). */
+  /** Tìm bản ghi mượn trả theo mã định danh, kèm thông tin sách và bản sao. */
   getBorrowRecordById(id: string) {
     return this.recordRepo.getBorrowRecordById(id);
   }
 
-  /** Tìm kiếm unpaid fines (BorrowRepository). */
+  /** Tìm toàn bộ bản ghi có tiền phạt quá hạn hoặc phí hư hỏng chưa thanh toán, sắp xếp theo ngày trả mới nhất. */
   async findUnpaidFines(): Promise<BorrowRecord[]> {
     return this.recordRepo.findUnpaidFines();
   }
 
-  /** Tìm kiếm unpaid fines by patron (BorrowRepository). */
+  /** Tìm các bản ghi có tiền phạt hoặc phí hư hỏng chưa thanh toán của một bạn đọc cụ thể. */
   async findUnpaidFinesByPatron(patronId: string): Promise<BorrowRecord[]> {
     return this.recordRepo.findUnpaidFinesByPatron(patronId);
   }
 
-  /** Tìm kiếm fine records by ids (BorrowRepository). */
+  /** Lấy danh sách bản ghi mượn trả theo tập hợp mã định danh để xử lý thanh toán tiền phạt. */
   async findFineRecordsByIds(ids: string[]): Promise<BorrowRecord[]> {
     return this.recordRepo.findFineRecordsByIds(ids);
   }
 
-  /** Lưu dữ liệu borrow records (BorrowRepository). */
+  /** Lưu hàng loạt các bản ghi mượn trả vào cơ sở dữ liệu. */
   async saveBorrowRecords(records: BorrowRecord[]): Promise<BorrowRecord[]> {
     return this.recordRepo.saveBorrowRecords(records);
   }
 
-  /** Kiểm tra sự tồn tại unpaid fines for patron (BorrowRepository). */
+  /** Kiểm tra xem bạn đọc có còn khoản tiền phạt hoặc phí hư hỏng nào chưa thanh toán hay không. */
   async hasUnpaidFinesForPatron(patronId: string): Promise<boolean> {
     return this.recordRepo.hasUnpaidFinesForPatron(patronId);
   }
 
-  /** Lấy thông tin all active borrows (BorrowRepository). */
+  /** Lấy toàn bộ bản ghi đang mượn chưa trả trên hệ thống, sắp xếp theo hạn trả tăng dần để phục vụ tác vụ nhắc hạn. */
   getAllActiveBorrows() {
     return this.recordRepo.getAllActiveBorrows();
   }
 
-  /** Đếm số lượng active borrows (BorrowRepository). */
+  /** Đếm số lượng sách đang mượn chưa trả của một bạn đọc. */
   countActiveBorrows(patronId: string) {
     return this.recordRepo.countActiveBorrows(patronId);
   }
 
-  /** Lấy thông tin overdue borrows (BorrowRepository). */
+  /** Lấy danh sách các bản ghi đang mượn đã quá hạn trả của một bạn đọc. */
   getOverdueBorrows(patronId: string) {
     return this.recordRepo.getOverdueBorrows(patronId);
   }
 
-  /** Lấy thông tin stats (BorrowRepository). */
+  /** Thống kê tổng số lượt mượn, số lượt đang mượn và số lượt đang quá hạn trên toàn hệ thống. */
   async getStats(): Promise<{ total: number; active: number; overdue: number }> {
     return this.recordRepo.getStats();
   }
 
-  /** Lấy thông tin finance stats (BorrowRepository). */
+  /** Thống kê tài chính tiền phạt gồm tổng đã thu theo phương thức (tiền mặt/QR), tổng chưa thu và chuỗi số liệu theo tháng. */
   async getFinanceStats(months = 6): Promise<{
     collected_total: number;
     by_method: { cash: number; qr: number; qr_code: number };
@@ -495,39 +495,39 @@ export class BorrowRepository {
     return this.recordRepo.getFinanceStats(months);
   }
 
-  /** Lấy thông tin borrows by patron (BorrowRepository). */
+  /** Lấy lịch sử mượn trả của một bạn đọc (tùy chọn lọc theo trạng thái), giới hạn số lượng trả về. */
   getBorrowsByPatron(patronId: string, status?: string, limit = 200) {
     return this.recordRepo.getBorrowsByPatron(patronId, status, limit);
   }
 
-  /** Lấy thông tin active borrows by patron (BorrowRepository). */
+  /** Lấy danh sách tối đa 50 bản ghi đang mượn của một bạn đọc, ưu tiên sắp xếp theo hạn trả gần nhất. */
   getActiveBorrowsByPatron(patronId: string) {
     return this.recordRepo.getActiveBorrowsByPatron(patronId);
   }
 
-  /** Tìm kiếm records by copy id (BorrowRepository). */
+  /** Tìm toàn bộ lịch sử bản ghi mượn trả gắn với một bản sao sách. */
   async findRecordsByCopyId(copyId: string): Promise<BorrowRecord[]> {
     return this.recordRepo.findRecordsByCopyId(copyId);
   }
 
-  /** Kiểm tra sự tồn tại active borrows (BorrowRepository). */
+  /** Kiểm tra xem đầu sách có bất kỳ bản sao nào đang được mượn hay không. */
   async hasActiveBorrows(bookId: string): Promise<boolean> {
     return this.recordRepo.hasActiveBorrows(bookId);
   }
 
-  /** Kiểm tra sự tồn tại active borrows for copy (BorrowRepository). */
+  /** Kiểm tra xem một bản sao sách cụ thể có đang trong trạng thái được mượn hay không. */
   async hasActiveBorrowsForCopy(copyId: string): Promise<boolean> {
     return this.recordRepo.hasActiveBorrowsForCopy(copyId);
   }
 
-  /** Lấy thông tin records by slip id (BorrowRepository). */
+  /** Lấy danh sách bản ghi mượn trả thuộc một phiếu mượn kèm thông tin sách và bản sao. */
   getRecordsBySlipId(slipId: string) {
     return this.recordRepo.getRecordsBySlipId(slipId);
   }
 
   // ==== Cross-entity: returns, copies disposal ====
 
-  /** Chèn dữ liệu condition history (BorrowRepository). */
+  /** Ghi nhận một dòng lịch sử thay đổi tình trạng của bản sao sách kèm người thực hiện và ghi chú. */
   async insertConditionHistory(copyId: string, condition: string, changedBy?: string | null, note?: string | null) {
     const existing = await this.copies.findOne({ where: { id: copyId } });
     const row = this.conditionHistory.create({
@@ -540,7 +540,7 @@ export class BorrowRepository {
     return this.conditionHistory.save(row);
   }
 
-  /** Lấy thông tin barcode offsets by books (BorrowRepository). */
+  /** Lấy số thứ tự barcode `LIB` lớn nhất hiện có của từng đầu sách theo danh sách ISBN để cấp mã tiếp theo. */
   async getBarcodeOffsetsByBooks(isbns: string[]) {
     if (!isbns.length) return new Map<string, number>();
     const rows = await this.copies.createQueryBuilder('copy')
@@ -561,7 +561,7 @@ export class BorrowRepository {
     return map;
   }
 
-  /** Lấy thông tin stats for books (BorrowRepository). */
+  /** Thống kê tổng số bản sao và số bản đang sẵn sàng cho danh sách đầu sách. */
   async getStatsForBooks(bookIds: string[]) {
     return this.bookRepo.getStatsForBooks(bookIds);
   }
@@ -608,7 +608,7 @@ export class BorrowRepository {
     return copy;
   }
 
-  /** Xử lý tác vụ dispose copy (BorrowRepository). */
+  /** Thanh lý và xóa một bản sao khỏi kho sau khi kiểm tra không đang được mượn, đồng thời tách liên kết ở các bản ghi lịch sử. */
   async disposeCopy(copyId: string): Promise<{ detached: number }> {
     const copy = await this.copies.findOne({ where: { id: copyId } });
     if (!copy) throw new HttpError(404, 'Bản sao không tồn tại');
@@ -624,7 +624,7 @@ export class BorrowRepository {
     return { detached: history.length };
   }
 
-  /** Xử lý tác vụ dispose copies (BorrowRepository). */
+  /** Thanh lý hàng loạt bản sao theo danh sách mã định danh, trả về danh sách đã xóa và các mục bị bỏ qua kèm lý do. */
   async disposeCopies(copyIds: string[]): Promise<{ deleted: string[]; skipped: Array<{ copy_id: string; reason: string }> }> {
     const deleted: string[] = [];
     const skipped: Array<{ copy_id: string; reason: string }> = [];
@@ -641,24 +641,24 @@ export class BorrowRepository {
 
   // ==== BorrowSlip delegation ====
 
-  /** Lấy thông tin active slip (BorrowRepository). */
+  /** Tìm phiếu mượn đang ở trạng thái hoạt động (`active`) theo mã phiếu. */
   getActiveSlip(slipId: string) {
     return this.slipRepo.getActiveSlip(slipId);
   }
 
-  /** Đóng kết nối slip if complete (BorrowRepository). */
+  /** Kiểm tra nếu phiếu mượn không còn bản ghi nào đang mượn thì đóng phiếu (`closed`) và trả về `true`. */
   async closeSlipIfComplete(slipId: string) {
     return this.slipRepo.closeSlipIfComplete(slipId);
   }
 
-  /** Lấy thông tin slips by patron (BorrowRepository). */
+  /** Lấy danh sách phiếu mượn của một bạn đọc theo thứ tự tạo mới nhất, giới hạn số lượng trả về. */
   getSlipsByPatron(patronId: string, limit = 100) {
     return this.slipRepo.getSlipsByPatron(patronId, limit);
   }
 
   // ==== Cross-entity: borrow record / slip creation ====
 
-  /** Tạo mới borrow record (BorrowRepository). */
+  /** Tạo bản ghi mượn sách mới với hạn trả theo cấu hình hệ thống và đặt lại trạng thái hàng đợi đã thông báo của đầu sách. */
   async createBorrowRecord(patronId: string, bookId: string, copyId?: string | null, shelfLocation?: string | null) {
     const limits = await configService.getBorrowLimits();
     const dueAt = new Date(Date.now() + limits.maxBorrowDays * 24 * 60 * 60 * 1000);
@@ -677,7 +677,7 @@ export class BorrowRepository {
     return saved;
   }
 
-  /** Xử lý trả sách book (BorrowRepository). */
+  /** Ghi nhận trả sách, tính toán và chốt các khoản phạt quá hạn/hư hỏng, lưu bản ghi và đóng phiếu mượn nếu đã trả đủ. */
   async returnBook(record: BorrowRecord, returnedByUserId?: string | null, returnedByEmail?: string | null, returnMethod?: string | null, note?: string | null, payment?: PaymentFinalization) {
     record.returnAt = new Date();
     record.status = 'returned';
@@ -697,7 +697,7 @@ export class BorrowRepository {
     return saved;
   }
 
-  /** Tạo mới slip (BorrowRepository). */
+  /** Tạo phiếu mượn và các bản ghi mượn sách trong giao dịch có khóa bi quan (`SELECT FOR UPDATE`) để tránh mượn trùng bản sao. */
   async createSlip(
     patronId: string,
     bookIds: string[],
@@ -776,7 +776,7 @@ export class BorrowRepository {
     }
   }
 
-  /** Lấy thông tin report stats (BorrowRepository). */
+  /** Tổng hợp số liệu báo cáo lưu thông, biến động kho, top sách mượn nhiều/ít nhất và thống kê mượn quá hạn theo bạn đọc trong kỳ. */
   async getReportStats(fromDate?: Date, toDate?: Date): Promise<{
     period: { from: string; to: string };
     circulation: {

@@ -53,14 +53,14 @@ export class NativeToolsUnsupportedError extends Error {
   }
 }
 
-/** Kiểm tra trạng thái tools rejection (nvidia). */
+/** Kiểm tra lỗi HTTP 400/404 có phải do nhà cung cấp từ chối tham số `tools` gốc hay không. */
 function isToolsRejection(error: any, sentTools: boolean): boolean {
   if (!sentTools) return false;
   const status = error?.response?.status;
   return status === 400 || status === 404;
 }
 
-/** Xử lý tác vụ delay (nvidia). */
+/** Tạm dừng thực thi bất đồng bộ trong khoảng thời gian chỉ định (tính bằng mili-giây) để phục vụ retry backoff. */
 function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -283,7 +283,7 @@ class NvidiaNIMClient implements LLMClient {
     });
   }
 
-  /** Tạo mới chat completion (NvidiaNIMClient). */
+  /** Gửi yêu cầu hoàn tất hội thoại không stream tới NVIDIA NIM kèm cơ chế thử lại khi gặp lỗi 429 hoặc lỗi máy chủ. */
   async createChatCompletion(
     messages: ChatMessage[],
     options: { temperature?: number; maxTokens?: number } = {}
@@ -348,7 +348,7 @@ class NvidiaNIMClient implements LLMClient {
     throw new Error(`${this.providerName} request failed after ${this.maxRetries} attempts: ${lastError?.message}`);
   }
 
-  /** Xử lý tác vụ stream chat completion (NvidiaNIMClient). */
+  /** Mở luồng SSE hoàn tất hội thoại tới NVIDIA NIM và phát ra từng sự kiện `text_delta` hoặc `done`. */
   async *streamChatCompletion(
     messages: ChatMessage[],
     options: StreamChatOptions = {}
@@ -368,7 +368,7 @@ class NvidiaNIMClient implements LLMClient {
     yield* emitStreamEvents(rawStream, Boolean(tools && tools.length > 0));
   }
 
-  /** Xử lý tác vụ delay (NvidiaNIMClient). */
+  /** Tạm dừng thực thi bất đồng bộ giữa các lần thử lại yêu cầu tới NVIDIA NIM. */
   private delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
@@ -392,7 +392,7 @@ class OpenRouterClient implements LLMClient {
     });
   }
 
-  /** Tạo mới chat completion (OpenRouterClient). */
+  /** Gửi yêu cầu hoàn tất hội thoại không stream tới OpenRouter kèm cơ chế thử lại khi bị giới hạn tốc độ hoặc lỗi tạm thời. */
   async createChatCompletion(
     messages: ChatMessage[],
     options: { temperature?: number; maxTokens?: number } = {}
@@ -457,7 +457,7 @@ class OpenRouterClient implements LLMClient {
     throw new Error(`OpenRouter request failed after ${this.maxRetries} attempts: ${lastError?.message}`);
   }
 
-  /** Xử lý tác vụ stream chat completion (OpenRouterClient). */
+  /** Mở luồng SSE hoàn tất hội thoại tới OpenRouter và phát ra từng sự kiện `text_delta` hoặc `done`. */
   async *streamChatCompletion(
     messages: ChatMessage[],
     options: StreamChatOptions = {}
@@ -477,13 +477,13 @@ class OpenRouterClient implements LLMClient {
     yield* emitStreamEvents(rawStream, Boolean(tools && tools.length > 0));
   }
 
-  /** Xử lý tác vụ delay (OpenRouterClient). */
+  /** Tạm dừng thực thi bất đồng bộ giữa các lần thử lại yêu cầu tới OpenRouter. */
   private delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 }
 
-/** Xây dựng anthropic payload (nvidia). */
+/** Chuyển đổi danh sách tin nhắn và schema công cụ chuẩn OpenAI sang định dạng payload của Anthropic Messages API. */
 export function buildAnthropicPayload(
   messages: ChatMessage[],
   model: string,
@@ -556,7 +556,7 @@ export class AnthropicMessagesClient implements LLMClient {
     });
   }
 
-  /** Tạo mới chat completion (AnthropicMessagesClient). */
+  /** Gửi yêu cầu hoàn tất hội thoại không stream tới endpoint Anthropic Messages và trích xuất nội dung văn bản trả về. */
   async createChatCompletion(
     messages: ChatMessage[],
     options: { temperature?: number; maxTokens?: number } = {}
@@ -600,7 +600,7 @@ export class AnthropicMessagesClient implements LLMClient {
     throw new Error(`${this.providerName} request failed after ${this.maxRetries} attempts: ${lastError?.message}`);
   }
 
-  /** Xử lý tác vụ stream chat completion (AnthropicMessagesClient). */
+  /** Mở luồng SSE tới endpoint Anthropic Messages, tích lũy văn bản và tham số `tool_use` rồi phát các sự kiện `StreamEvent`. */
   async *streamChatCompletion(
     messages: ChatMessage[],
     options: StreamChatOptions = {}
@@ -683,7 +683,7 @@ export class AnthropicMessagesClient implements LLMClient {
 }
 
 class MockLLMClient implements LLMClient {
-  /** Tạo mới chat completion (MockLLMClient). */
+  /** Trả về phản hồi giả lập theo luật từ khóa (tìm sách, giờ mở cửa hoặc lời chào mặc định) khi chạy ở chế độ mock. */
   async createChatCompletion(
     messages: ChatMessage[],
     _options: { temperature?: number; maxTokens?: number } = {}
@@ -771,7 +771,7 @@ class FallbackLLMClient implements LLMClient {
     this.fallbacks = providers.slice(1);
   }
 
-  /** Tạo mới chat completion (FallbackLLMClient). */
+  /** Gửi yêu cầu hoàn tất hội thoại tới nhà cung cấp chính và tự động chuyển sang các nhà cung cấp dự phòng nếu thất bại. */
   async createChatCompletion(
     messages: ChatMessage[],
     options: { temperature?: number; maxTokens?: number } = {}
@@ -806,7 +806,7 @@ class FallbackLLMClient implements LLMClient {
    */
   private toolsUnsupported = false;
 
-  /** Xử lý tác vụ degraded done (FallbackLLMClient). */
+  /** Chuyển sang gọi hoàn tất hội thoại không stream và đóng gói kết quả thành một sự kiện `done` duy nhất khi native tools không được hỗ trợ. */
   private async degradedDone(
     messages: ChatMessage[],
     options: StreamChatOptions
@@ -818,7 +818,7 @@ class FallbackLLMClient implements LLMClient {
     return { type: 'done', content, toolCalls: [] };
   }
 
-  /** Xử lý tác vụ stream chat completion (FallbackLLMClient). */
+  /** Stream phản hồi hội thoại qua các nhà cung cấp theo thứ tự ưu tiên, tự động hạ cấp sang chế độ đệm khi native `tools` bị từ chối. */
   async *streamChatCompletion(
     messages: ChatMessage[],
     options: StreamChatOptions = {}

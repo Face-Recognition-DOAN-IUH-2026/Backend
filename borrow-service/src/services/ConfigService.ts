@@ -4,7 +4,7 @@ import { config as envConfig } from '../config';
 import { publishEvent } from '../utils/eventPublisher';
 import type { FineBracket } from '../utils/fineCalculator';
 
-/** Phân tích cú pháp damage map (ConfigService). */
+/** Phân tích dữ liệu cấu hình mức phạt hư hỏng (JSON hoặc object) và áp dụng giá trị mặc định cho các trường còn thiếu. */
 function parseDamageMap(raw: unknown, fallback: { minor: number; major: number; lost: number }) {
   let parsed: any = raw;
   if (typeof parsed === 'string') {
@@ -53,7 +53,7 @@ let lastBorrowCacheTime = 0;
 let lastFineCacheTime = 0;
 const CACHE_TTL_MS = 60 * 1000; // 1 minute
 
-/** Xử lý tác vụ invalidate config cache (ConfigService). */
+/** Xóa cache cấu hình mượn và cấu hình phạt trong bộ nhớ để lần đọc tiếp theo tải lại từ cơ sở dữ liệu. */
 export function invalidateConfigCache() {
   cachedBorrowLimits = null;
   cachedFineConfig = null;
@@ -62,7 +62,7 @@ export function invalidateConfigCache() {
 }
 
 export class ConfigService {
-  /** Lấy thông tin all (ConfigService). */
+  /** Lấy toàn bộ cấu hình hệ thống được nhóm theo từng danh mục, ẩn giá trị của các khóa được mã hóa. */
   async getAll(): Promise<Record<string, SystemConfigEntry[]>> {
     const configs = await repo().find({ order: { category: 'ASC', configKey: 'ASC' } });
     const grouped: Record<string, SystemConfigEntry[]> = {};
@@ -83,7 +83,7 @@ export class ConfigService {
     return grouped;
   }
 
-  /** Lấy thông tin by category (ConfigService). */
+  /** Lấy danh sách cấu hình thuộc một danh mục cụ thể, ném lỗi nếu không tìm thấy danh mục. */
   async getByCategory(category: string): Promise<SystemConfigEntry[]> {
     const configs = await repo().find({
       where: { category },
@@ -103,7 +103,7 @@ export class ConfigService {
     }));
   }
 
-  /** Cập nhật category (ConfigService). */
+  /** Cập nhật các giá trị cấu hình trong một danh mục, xóa cache cục bộ và phát sự kiện đồng bộ qua AMQP. */
   async updateCategory(
     category: string,
     values: Record<string, any>,
@@ -158,7 +158,7 @@ export class ConfigService {
     }));
   }
 
-  /** Lấy thông tin borrow limits (ConfigService). */
+  /** Lấy giới hạn mượn sách (số ngày, số sách tối đa, số lần gia hạn) từ cache hoặc DB, fallback về biến môi trường nếu lỗi. */
   async getBorrowLimits(): Promise<BorrowLimits> {
     const now = Date.now();
     if (cachedBorrowLimits && now - lastBorrowCacheTime < CACHE_TTL_MS) {
@@ -191,7 +191,7 @@ export class ConfigService {
     }
   }
 
-  /** Lấy thông tin fine config (ConfigService). */
+  /** Lấy cấu hình tính phạt quá hạn và bồi thường hư hỏng/mất sách từ cache hoặc DB, fallback về giá trị mặc định nếu lỗi. */
   async getFineConfig(): Promise<FineConfig> {
     const now = Date.now();
     if (cachedFineConfig && now - lastFineCacheTime < CACHE_TTL_MS) {
@@ -237,7 +237,7 @@ export class ConfigService {
     }
   }
 
-  /** Kiểm thử email (ConfigService). */
+  /** Kiểm tra kết nối SMTP và gửi email thử nghiệm tới địa chỉ chỉ định với thông số cấu hình truyền vào. */
   async testEmail(config: {
     to: string;
     host: string;

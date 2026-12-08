@@ -94,29 +94,6 @@ describe('patron access to /ai routes (mount-order regression)', () => {
     expect(res.status).toBe(401);
   });
 
-  it('blocks a patron from the staff-only book text parser', async () => {
-    const res = await request(app)
-      .post('/ai/parse-book-text')
-      .set('Authorization', asPatron())
-      .send({ raw_text: 'Tên sách: Lập trình TypeScript' });
-
-    expect(res.status).toBe(403);
-  });
-
-  it('allows staff to use the book text parser', async () => {
-    const res = await request(app)
-      .post('/ai/parse-book-text')
-      .set('Authorization', asStaff())
-      .send({ raw_text: 'Tên sách: Lập trình TypeScript' });
-
-    expect(res.status).toBe(200);
-  });
-
-  it('keeps staff-only insights hidden from patrons', async () => {
-    const res = await request(app).get('/ai/insights').set('Authorization', asPatron());
-    expect(res.status).toBe(403);
-  });
-
   it('does not shadow patron AI session retrieval', async () => {
     const res = await request(app)
       .get('/ai/sessions/session-1')

@@ -9,7 +9,7 @@ import { pushNotificationService } from '../services/PushNotificationService';
 
 const EXCHANGE = 'notifications.realtime.fanout';
 
-/** Xử lý tác vụ sign payload (NotificationHub). */
+/** Ký dữ liệu thông báo dạng JSON bằng thuật toán HMAC-SHA256 với khóa bí mật và trả về chuỗi hex. */
 function signPayload(payload: object, secret: string): string {
   return crypto.createHmac('sha256', secret).update(JSON.stringify(payload)).digest('hex');
 }
@@ -19,7 +19,7 @@ export class NotificationHub {
   private wsClients = new Map<string, Set<WebSocket>>();
   private instanceId = randomUUID();
 
-  /** Kết nối broker (NotificationHub). */
+  /** Kết nối RabbitMQ và lắng nghe fanout exchange để nhận thông báo từ các instance khác, xác thực chữ ký HMAC rồi đẩy tới người dùng. */
   async connectBroker() {
     try {
       await amqpClient.connect();
@@ -46,7 +46,7 @@ export class NotificationHub {
     }
   }
 
-  /** Thêm mới sse client (NotificationHub). */
+  /** Đăng ký kết nối Server-Sent Events (SSE) cho người dùng, gửi tín hiệu keepalive định kỳ và tự dọn dẹp khi ngắt kết nối. */
   addSseClient(userId: string, res: Response) {
     if (!this.sseClients.has(userId)) {
       this.sseClients.set(userId, new Set());
@@ -63,7 +63,7 @@ export class NotificationHub {
     });
   }
 
-  /** Thêm mới ws client (NotificationHub). */
+  /** Đăng ký kết nối WebSocket cho người dùng, gửi xác nhận đã kết nối và tự xóa khỏi danh sách khi đóng hoặc gặp lỗi. */
   addWsClient(userId: string, ws: WebSocket) {
     if (!this.wsClients.has(userId)) {
       this.wsClients.set(userId, new Set());
@@ -81,7 +81,7 @@ export class NotificationHub {
     ws.send(JSON.stringify({ type: 'connected', timestamp: new Date().toISOString() }));
   }
 
-  /** Xử lý tác vụ push to user (NotificationHub). */
+  /** Đẩy thông báo theo thời gian thực tới tất cả kết nối SSE, WebSocket đang mở của người dùng và gửi kèm push notification. */
   async pushToUser(userId: string, notification: Notification) {
     const payload = JSON.stringify({ event: 'notification_created', data: notification });
 

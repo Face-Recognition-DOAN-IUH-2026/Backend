@@ -1,6 +1,6 @@
 import { scheduleClient, notificationClient, userClient } from '../clients/serviceClients';
 
-/** Xử lý tác vụ local date (shiftReminderNotify). */
+/** Định dạng đối tượng Date thành chuỗi ngày theo múi giờ cục bộ dạng `YYYY-MM-DD`. */
 function localDate(value: Date): string {
   const year = value.getFullYear();
   const month = String(value.getMonth() + 1).padStart(2, '0');
@@ -8,7 +8,7 @@ function localDate(value: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Xử lý tác vụ shift reminder notify (shiftReminderNotify). */
+/** Truy vấn các ca trực hợp lệ của ngày mai và gửi thông báo nhắc lịch hàng loạt cho từng nhân viên liên quan. */
 export async function shiftReminderNotify(config: Record<string, any>): Promise<any> {
   const today = new Date();
   const tomorrow = new Date(today);

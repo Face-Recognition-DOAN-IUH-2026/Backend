@@ -2,7 +2,7 @@ import { publishEvent } from './eventPublisher';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
-/** Xử lý tác vụ days overdue (fineEvents). */
+/** Tính số ngày trả sách quá hạn dựa trên hạn trả và thời điểm trả thực tế, làm tròn lên và trả về 0 nếu chưa quá hạn hoặc thiếu dữ liệu ngày. */
 function daysOverdue(record: any): number {
   if (!record?.returnAt || !record?.dueAt) return 0;
   return Math.max(0, Math.ceil((new Date(record.returnAt).getTime() - new Date(record.dueAt).getTime()) / MS_PER_DAY));

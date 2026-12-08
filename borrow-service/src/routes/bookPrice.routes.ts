@@ -4,7 +4,7 @@ import { auth, AuthRequest, requireDynamicPermission } from '../middlewares/auth
 import { HttpError } from '../../../shared/error-handler';
 import { PriceValuationService } from '../services/PriceValuationService';
 
-/** Tạo mới book price router (bookPrice.routes). */
+/** Khởi tạo Express router định nghĩa API định giá bìa cho sách chưa có giá để phục vụ tính phí hư hỏng/mất sách. */
 export function createBookPriceRouter(
   service: PriceValuationService = new PriceValuationService(),
 ): Router {

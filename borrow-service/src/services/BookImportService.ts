@@ -5,13 +5,13 @@ import { HttpError } from '../../../shared/error-handler';
 import { fetchGoogleBooks } from '../clients/GoogleBooksClient';
 import { Book } from '../entities/Book';
 
-/** Chuẩn hóa row value (BookImportService). */
+/** Chuẩn hóa giá trị ô dữ liệu từ Excel thành chuỗi đã cắt khoảng trắng hai đầu, trả về chuỗi rỗng nếu null hoặc undefined. */
 function normalizeRowValue(value: unknown) {
   if (value === null || value === undefined) return '';
   return String(value).trim();
 }
 
-/** Chuẩn hóa isbn cell (BookImportService). */
+/** Đọc và chuẩn hóa mã ISBN từ ô Excel bằng cách xóa khoảng trắng và phần thập phân `.0` thừa do Excel tự định dạng số. */
 function normalizeIsbnCell(cell: ExcelJS.Cell) {
   const raw = cell.text || normalizeRowValue(cell.value);
   return raw
@@ -20,7 +20,7 @@ function normalizeIsbnCell(cell: ExcelJS.Cell) {
     .replace(/\.0+$/, '');
 }
 
-/** Chuẩn hóa book code (BookImportService). */
+/** Chuẩn hóa mã sách (ISBN/mã vạch) bằng cách xóa khoảng trắng, dấu gạch ngang và phần thập phân `.0` thừa. */
 function normalizeBookCode(value: string) {
   return value
     .trim()
@@ -29,7 +29,7 @@ function normalizeBookCode(value: string) {
     .replace(/\.0+$/, '');
 }
 
-/** Phân tích cú pháp excel rows (BookImportService). */
+/** Đọc buffer file Excel nhập sách (yêu cầu cột ISBN và Quantity), trích xuất dữ liệu từng dòng cùng đơn giá nếu có. */
 async function parseExcelRows(buffer: Buffer) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as any);
@@ -92,7 +92,7 @@ export class BookImportService {
     this.repo = new BorrowRepository();
   }
 
-  /** Xử lý tác vụ preview import (BookImportService). */
+  /** Xem trước dữ liệu nhập sách từ file Excel (tối đa 100 dòng), đối chiếu sách hiện có hoặc tra cứu Google Books để sinh danh sách mã vạch dự kiến. */
   async previewImport(fileBuffer: Buffer) {
     const rows = (await parseExcelRows(fileBuffer)).slice(0, 100);
     const existing = await this.repo.getBooksByIsbns(rows.map((row) => row.isbn));
@@ -127,7 +127,7 @@ export class BookImportService {
     return { rows: preview, total_rows: preview.length, valid_rows: preview.length, invalid_rows: 0 };
   }
 
-  /** Nhập dữ liệu from excel (BookImportService). */
+  /** Nhập sách và tạo bản sao hàng loạt từ file Excel, tự động tra cứu metadata từ Google Books theo lô cho các ISBN mới và trả về kết quả từng dòng. */
   async importFromExcel(fileBuffer: Buffer) {
     const rows = await parseExcelRows(fileBuffer);
     const existing = await this.repo.getBooksByIsbns(rows.map((row) => row.isbn));
@@ -191,7 +191,7 @@ export class BookImportService {
     return { success: errors === 0, total_rows: rows.length, imported, skipped, errors, results };
   }
 
-  /** Nhập dữ liệu filtered (BookImportService). */
+  /** Nhập danh sách sách đã được lọc và chỉnh sửa từ giao diện xem trước, gộp số lượng theo ISBN, cập nhật giá và tạo các bản sao mới. */
   async importFiltered(rows: z.infer<typeof ImportFilteredRowSchema>[]) {
     if (!rows.length) throw new HttpError(400, 'Khong co du lieu de import');
     const isbns = rows.map((r) => r.isbn);
@@ -268,7 +268,7 @@ export class BookImportService {
     return { success: errors === 0, total_rows: rows.length, imported, skipped, errors, results };
   }
 
-  /** Nhập dữ liệu by isbn (BookImportService). */
+  /** Nhập nhanh sách và tạo bản sao theo danh sách ISBN và số lượng, tự động bổ sung thông tin sách từ Google Books cho các ISBN chưa có trong hệ thống. */
   async importByISBN(items: { isbn: string; quantity: number }[]) {
     if (!items.length) throw new HttpError(400, 'Khong co du lieu de import');
     

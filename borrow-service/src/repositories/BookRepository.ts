@@ -13,7 +13,7 @@ export class BookRepository {
   private books: Repository<Book>;
   private copies: Repository<BookCopy>;
 
-  /** Khởi tạo instance BookRepository. */
+  /** Khởi tạo repository thao tác với bảng đầu sách và bản sao. */
   constructor(
     books: Repository<Book> = AppDataSource.getRepository(Book),
     copies: Repository<BookCopy> = AppDataSource.getRepository(BookCopy),
@@ -22,12 +22,12 @@ export class BookRepository {
     this.copies = copies;
   }
 
-  /** Chuẩn hóa code (BookRepository). */
+  /** Loại bỏ khoảng trắng và dấu gạch ngang khỏi mã ISBN. */
   private normalizeCode(code: string) {
     return code.replace(/[\s-]+/g, '').trim();
   }
 
-  /** Lấy thông tin book by isbn (BookRepository). */
+  /** Tìm đầu sách theo mã ISBN (bỏ qua dấu gạch ngang và khoảng trắng), kèm danh sách bản sao. */
   getBookByIsbn(isbn: string) {
     const cleaned = this.normalizeCode(isbn);
     return this.books.createQueryBuilder('book')
@@ -36,7 +36,7 @@ export class BookRepository {
       .getOne();
   }
 
-  /** Lấy thông tin book by normalized isbn (BookRepository). */
+  /** Tìm đầu sách theo mã ISBN đã chuẩn hóa sẵn, kèm danh sách bản sao. */
   getBookByNormalizedIsbn(isbn: string) {
     return this.books.createQueryBuilder('book')
       .leftJoinAndSelect('book.copies', 'copy')
@@ -44,12 +44,12 @@ export class BookRepository {
       .getOne();
   }
 
-  /** Lấy thông tin book by id (BookRepository). */
+  /** Tìm đầu sách theo mã định danh, kèm danh sách bản sao. */
   getBookById(id: string) {
     return this.books.findOne({ where: { id }, relations: { copies: true } });
   }
 
-  /** Liệt kê danh sách books (BookRepository). */
+  /** Lấy danh sách đầu sách có phân trang và tìm kiếm theo ISBN, tên sách hoặc tác giả, kèm thống kê số bản sao. */
   async listBooks(skip = 0, limit = 20, search?: string) {
     const qb = this.books.createQueryBuilder('book');
     if (search) {
@@ -64,7 +64,7 @@ export class BookRepository {
     return { items, total, stats };
   }
 
-  /** Lấy thông tin stats for books (BookRepository). */
+  /** Thống kê tổng số bản sao và số bản đang sẵn sàng cho danh sách đầu sách. */
   async getStatsForBooks(bookIds: string[]) {
     if (!bookIds.length) return new Map<string, { total: number; available: number }>();
     const rows = await this.copies.createQueryBuilder('copy')
@@ -79,7 +79,7 @@ export class BookRepository {
     return map;
   }
 
-  /** Tạo mới book (BookRepository). */
+  /** Tạo mới một đầu sách với mã ISBN đã chuẩn hóa và các thông tin biên mục bổ sung. */
   async createBook(
     isbn: string,
     title: string,
@@ -121,7 +121,7 @@ export class BookRepository {
     return this.books.save(book);
   }
 
-  /** Xử lý tác vụ upsert book (BookRepository). */
+  /** Tạo mới hoặc cập nhật thông tin đầu sách dựa trên mã ISBN, trả về bản ghi sách và cờ cho biết có tạo mới hay không. */
   async upsertBook(
     isbn: string,
     title: string,
@@ -164,7 +164,7 @@ export class BookRepository {
     return { book: await this.createBook(this.normalizeCode(isbn), title, author, coverUrl, undefined, extra), created: true };
   }
 
-  /** Cập nhật book (BookRepository). */
+  /** Cập nhật thông tin biên mục, vị trí kệ hoặc giá bìa của một đầu sách theo mã định danh. */
   async updateBook(bookId: string, fields: Partial<Pick<Book, 'title' | 'subtitle' | 'author' | 'coverUrl' | 'publisher' | 'publishedDate' | 'description' | 'pageCount' | 'categories' | 'averageRating' | 'language' | 'shelfLocation' | 'price'>>): Promise<Book | null> {
     const book = await this.books.findOne({ where: { id: bookId } });
     if (!book) return null;
@@ -172,7 +172,7 @@ export class BookRepository {
     return this.books.save(book);
   }
 
-  /** Lấy thông tin books by isbns (BookRepository). */
+  /** Tìm hàng loạt đầu sách theo danh sách mã ISBN và trả về Map ánh xạ từ ISBN sang bản ghi sách. */
   async getBooksByIsbns(isbns: string[]) {
     if (!isbns.length) return new Map<string, Book>();
     const cleaned = isbns.map((isbn) => this.normalizeCode(isbn));
@@ -182,7 +182,7 @@ export class BookRepository {
     return new Map(books.map((book) => [book.isbn, book]));
   }
 
-  /** Xóa book and copies (BookRepository). */
+  /** Xóa một đầu sách cùng toàn bộ các bản sao thuộc đầu sách đó. */
   async deleteBookAndCopies(bookId: string): Promise<void> {
     await this.books.createQueryBuilder()
       .delete()
@@ -192,7 +192,7 @@ export class BookRepository {
     await this.copies.delete({ bookId });
   }
 
-  /** Xử lý tác vụ bulk delete books (BookRepository). */
+  /** Xóa hàng loạt đầu sách và toàn bộ bản sao liên quan theo danh sách mã định danh. */
   async bulkDeleteBooks(bookIds: string[]): Promise<{ deleted: number; errors: string[] }> {
     if (!bookIds.length) return { deleted: 0, errors: [] };
 
@@ -208,7 +208,7 @@ export class BookRepository {
     return { deleted: deletableIds.length, errors };
   }
 
-  /** Xử lý tác vụ bulk update book prices (BookRepository). */
+  /** Cập nhật hàng loạt giá bìa cho danh sách đầu sách và trả về số lượng bản ghi đã cập nhật. */
   async bulkUpdateBookPrices(bookIds: string[], price: number) {
     if (!bookIds.length) return { updated: 0 };
     const res = await this.books.createQueryBuilder()

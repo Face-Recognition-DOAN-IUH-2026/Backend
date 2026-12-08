@@ -14,7 +14,7 @@ export interface RetrievedDocument {
   authority?: DocumentAuthority;
 }
 
-/** Xử lý tác vụ infer authority (retriever). */
+/** Xác định mức độ thẩm quyền của tài liệu (`official`, `uploaded`, hoặc `general`) dựa trên tên tệp nguồn và thời điểm tải lên. */
 export function inferAuthority(source: string, uploadedAt?: string): DocumentAuthority {
   const normalized = (source || '').toLowerCase();
   if (
@@ -42,7 +42,7 @@ interface CandidateChunk {
   vectorDistance?: number;
 }
 
-/** Xử lý tác vụ dot product (retriever). */
+/** Tính tích vô hướng (dot product) giữa hai vector embedding. */
 function dotProduct(a: number[], b: number[]): number {
   const len = Math.min(a.length, b.length);
   let sum = 0;
@@ -52,7 +52,7 @@ function dotProduct(a: number[], b: number[]): number {
   return sum;
 }
 
-/** Xử lý tác vụ score candidate (retriever). */
+/** Chấm điểm mức độ liên quan tổng hợp của một đoạn văn bản dựa trên khớp từ khóa, bigram, tiêu đề, độ tương đồng vector và ưu tiên tài liệu mới tải lên. */
 function scoreCandidate(
   queryTokens: string[],
   queryFoldedTokens: string[],
@@ -130,7 +130,7 @@ function scoreCandidate(
   return combined;
 }
 
-/** Xử lý tác vụ retrieve (retriever). */
+/** Truy xuất và xếp hạng lại tối đa `topK` đoạn tài liệu phù hợp nhất với câu hỏi theo vai trò người dùng, kết hợp ChromaDB và bộ nhớ đệm tài liệu tải lên. */
 export async function retrieve(query: string, topK: number = 5, role?: string): Promise<RetrievedDocument[]> {
   const normalizedRole = role || 'patron';
   const isPatron = normalizedRole === 'patron';

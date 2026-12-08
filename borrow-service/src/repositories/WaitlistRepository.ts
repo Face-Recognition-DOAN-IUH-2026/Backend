@@ -7,7 +7,7 @@ export class WaitlistRepository {
   private repo = () => AppDataSource.getRepository(Waitlist);
   private bookRepo = () => AppDataSource.getRepository(Book);
 
-  /** Xử lý tác vụ join waitlist (WaitlistRepository). */
+  /** Thêm bạn đọc vào hàng đợi của một đầu sách (trạng thái `waiting`), xử lý trùng lặp đồng thời bằng unique index. */
   async joinWaitlist(bookId: string, patronId: string): Promise<Waitlist> {
     const book = await this.bookRepo().findOne({ where: { id: bookId } });
     if (!book) throw Object.assign(new Error('Book not found'), { statusCode: 404 });
@@ -31,7 +31,7 @@ export class WaitlistRepository {
     }
   }
 
-  /** Lấy thông tin waitlist by book (WaitlistRepository). */
+  /** Lấy danh sách bạn đọc đang chờ (`waiting`) của một đầu sách theo thứ tự đăng ký sớm nhất. */
   async getWaitlistByBook(bookId: string): Promise<Waitlist[]> {
     return this.repo().find({
       where: { bookId, status: 'waiting' },
@@ -39,7 +39,7 @@ export class WaitlistRepository {
     });
   }
 
-  /** Xử lý tác vụ mark notified (WaitlistRepository). */
+  /** Đánh dấu danh sách lượt chờ sang trạng thái đã thông báo (`notified`) và ghi nhận thời điểm thông báo. */
   async markNotified(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     await this.repo()
@@ -64,7 +64,7 @@ export class WaitlistRepository {
       .execute();
   }
 
-  /** Hủy bỏ waitlist (WaitlistRepository). */
+  /** Xóa lượt đăng ký hàng đợi theo mã nếu đúng là của bạn đọc yêu cầu, ném lỗi 404 hoặc 403 nếu không hợp lệ. */
   async cancelWaitlist(id: string, patronId: string): Promise<void> {
     const entry = await this.repo().findOne({ where: { id } });
     if (!entry) throw Object.assign(new Error('Waitlist entry not found'), { statusCode: 404 });
@@ -72,12 +72,12 @@ export class WaitlistRepository {
     await this.repo().remove(entry);
   }
 
-  /** Lấy thông tin waitlist by id (WaitlistRepository). */
+  /** Tìm thông tin một lượt đăng ký hàng đợi theo mã định danh. */
   async getWaitlistById(id: string): Promise<Waitlist | null> {
     return this.repo().findOne({ where: { id } });
   }
 
-  /** Lấy thông tin next in queue (WaitlistRepository). */
+  /** Lấy lượt đăng ký đang chờ (`waiting`) lâu nhất tiếp theo trong hàng đợi của một đầu sách. */
   async getNextInQueue(bookId: string): Promise<Waitlist | null> {
     const entries = await this.repo().find({
       where: { bookId, status: 'waiting' },
@@ -87,7 +87,7 @@ export class WaitlistRepository {
     return entries[0] || null;
   }
 
-  /** Xử lý tác vụ mark expired (WaitlistRepository). */
+  /** Đánh dấu một lượt đăng ký hàng đợi sang trạng thái hết hạn `expired`. */
   async markExpired(id: string): Promise<void> {
     await this.repo()
       .createQueryBuilder()
@@ -97,7 +97,7 @@ export class WaitlistRepository {
       .execute();
   }
 
-  /** Xử lý tác vụ mark fulfilled (WaitlistRepository). */
+  /** Đánh dấu một lượt đăng ký hàng đợi sang trạng thái đã hoàn thành `fulfilled`. */
   async markFulfilled(id: string): Promise<void> {
     await this.repo()
       .createQueryBuilder()
@@ -107,7 +107,7 @@ export class WaitlistRepository {
       .execute();
   }
 
-  /** Lấy thông tin expired notifications (WaitlistRepository). */
+  /** Lấy danh sách các lượt chờ đã thông báo (`notified`) nhưng quá số giờ quy định mà chưa mượn sách. */
   async getExpiredNotifications(hours: number): Promise<Waitlist[]> {
     const threshold = new Date(Date.now() - hours * 60 * 60 * 1000);
     return this.repo().find({

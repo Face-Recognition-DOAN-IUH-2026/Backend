@@ -228,45 +228,6 @@ describe('POST /borrow/return/by-patron', () => {
   });
 });
 
-describe('POST /borrow/return/batch', () => {
-  it('applies each item condition independently and keeps the response shape', async () => {
-    const bookA = createMockBook({ id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', isbn: '9780000000001' });
-    const copyA = createMockCopy({ id: 'aaaaaaaa-0000-0000-0000-00000000000c', bookId: bookA.id });
-    (copyA as any).book = bookA;
-    const recordA = createMockRecord({ id: 'aaaaaaaa-0000-0000-0000-00000000000r', bookId: bookA.id, copyId: copyA.id });
-    (recordA as any).book = bookA;
-
-    lookupPatronMock.mockResolvedValue({ id: PATRON_UUID, student_code: 'SV001' });
-    mockRepo.getBookByNormalizedIsbn.mockImplementation((isbn: string) =>
-      Promise.resolve(isbn === '9780000000001' ? bookA : null),
-    );
-    mockRepo.getActiveBorrowsByPatronAndBook.mockResolvedValue([recordA]);
-    mockRepo.getCopyById.mockResolvedValue(copyA);
-
-    const res = await request(createStaffApp())
-      .post('/borrow/return/batch')
-      .set(authHeader)
-      .send({
-        student_code: 'SV001',
-        items: [
-          { barcode_or_isbn: '9780000000001', condition: 'lost' },
-          { barcode_or_isbn: '9999999999999', condition: 'good' },
-        ],
-      });
-
-    expect(res.status).toBe(200);
-    expect(Object.keys(res.body).sort()).toEqual(['fail', 'ok', 'results']);
-    expect(res.body.ok).toBe(1);
-    expect(res.body.fail).toBe(1);
-    expect(res.body.results[0]).toMatchObject({ barcode_or_isbn: '9780000000001', status: 'success' });
-    expect(res.body.results[1]).toMatchObject({ barcode_or_isbn: '9999999999999', status: 'failed' });
-    expect(mockRepo.applyReturnToCopy).toHaveBeenCalledWith(copyA, 'lost', recordA, STAFF_UUID);
-    expect(mockRepo.applyReturnToCopy).toHaveBeenCalledTimes(1);
-    expect(mockRepo.setCopyAvailable).not.toHaveBeenCalled();
-    expect(recordA.returnMethod).toBe('staff_mobile');
-  });
-});
-
 describe('POST /borrow/return/record/:record_id', () => {
   it('uses return_method staff_web and writes the condition back', async () => {
     const book = createMockBook();

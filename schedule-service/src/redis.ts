@@ -17,7 +17,7 @@ redis.on('connect', () => {
 const DEFAULT_TTL = 3600; // 1 hour
 
 export class RedisCacheService {
-  /** Lấy thông tin trong RedisCacheService. */
+  /** Đọc và giải mã JSON giá trị được lưu trong Redis theo khóa, trả về null nếu không tồn tại hoặc lỗi. */
   static async get<T>(key: string): Promise<T | null> {
     try {
       const val = await redis.get(key);
@@ -28,7 +28,7 @@ export class RedisCacheService {
     }
   }
 
-  /** Thiết lập trong RedisCacheService. */
+  /** Tuần tự hóa giá trị sang JSON và lưu vào Redis với thời gian hết hạn TTL tính bằng giây. */
   static async set(key: string, value: unknown, ttl: number = DEFAULT_TTL): Promise<void> {
     try {
       await redis.set(key, JSON.stringify(value), 'EX', ttl);
@@ -37,7 +37,7 @@ export class RedisCacheService {
     }
   }
 
-  /** Xử lý tác vụ del (RedisCacheService). */
+  /** Xóa một khóa cache cụ thể khỏi Redis và ghi cảnh báo nếu thao tác thất bại. */
   static async del(key: string): Promise<void> {
     try {
       await redis.del(key);
@@ -46,7 +46,7 @@ export class RedisCacheService {
     }
   }
 
-  /** Xử lý tác vụ invalidate pattern (RedisCacheService). */
+  /** Tìm và xóa toàn bộ các khóa cache khớp với mẫu pattern trong Redis. */
   static async invalidatePattern(pattern: string): Promise<void> {
     try {
       const keys = await redis.keys(pattern);

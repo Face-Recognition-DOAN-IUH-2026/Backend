@@ -30,7 +30,7 @@ export class GeofenceService {
   private schedules: Repository<StaffSchedule>;
   private audit: Repository<ScheduleAuditLog>;
 
-  /** Khởi tạo instance GeofenceService. */
+  /** Khởi tạo dịch vụ quản lý vùng định vị điểm danh với các repository cần thiết. */
   constructor(
     geofence: Repository<GeofenceConfig> = AppDataSource.getRepository(GeofenceConfig),
     zones: Repository<LibraryZone> = AppDataSource.getRepository(LibraryZone),
@@ -43,7 +43,7 @@ export class GeofenceService {
     this.audit = audit;
   }
 
-  /** Thiết lập geofence (GeofenceService). */
+  /** Tạo hoặc cập nhật cấu hình vùng định vị GPS toàn thư viện hoặc theo từng khu vực và ghi nhật ký kiểm toán. */
   async setGeofence(actorId: string, body: { zoneId?: string | null; latitude: number; longitude: number; radiusMeters?: number; addressHint?: string | null; allowedWifiSsids?: string[] | null; isGlobal?: boolean }) {
     const isGlobal = body.isGlobal === true;
 
@@ -89,7 +89,7 @@ export class GeofenceService {
     return config;
   }
 
-  /** Liệt kê danh sách geofence configs (GeofenceService). */
+  /** Lấy danh sách cấu hình vùng định vị đang hoạt động kèm thông tin khu vực tương ứng. */
   async listGeofenceConfigs() {
     const configs = await this.geofence.find({ where: { isActive: true } });
     const zoneIds = configs.map((c) => c.zoneId).filter((id): id is string => id != null);
@@ -102,7 +102,7 @@ export class GeofenceService {
     }));
   }
 
-  /** Xóa geofence (GeofenceService). */
+  /** Vô hiệu hóa cấu hình vùng định vị toàn cục hoặc theo mã khu vực và ghi nhật ký kiểm toán. */
   async deleteGeofence(actorId: string, zoneId: string) {
     const config = zoneId === 'global'
       ? await this.geofence.findOneBy({ isGlobal: true, isActive: true })

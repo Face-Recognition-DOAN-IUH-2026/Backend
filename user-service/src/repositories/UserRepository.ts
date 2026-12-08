@@ -30,10 +30,10 @@ export const USER_SELECT_COLUMNS = [
 ];
 
 export class UserRepository {
-  /** Khởi tạo instance UserRepository. */
+  /** Khởi tạo repository thao tác với bảng `users` thông qua TypeORM Repository. */
   constructor(protected repo: Repository<User>) {}
 
-  /** Tìm kiếm by id (UserRepository). */
+  /** Tìm một người dùng theo ID với danh sách cột được chọn sẵn. */
   async findById(id: string): Promise<User | null> {
     return this.repo
       .createQueryBuilder('user')
@@ -42,7 +42,7 @@ export class UserRepository {
       .getOne();
   }
 
-  /** Tìm kiếm by email (UserRepository). */
+  /** Tìm một người dùng theo địa chỉ email. */
   async findByEmail(email: string): Promise<User | null> {
     return this.repo
       .createQueryBuilder('user')
@@ -51,7 +51,7 @@ export class UserRepository {
       .getOne();
   }
 
-  /** Tìm kiếm by ids (UserRepository). */
+  /** Tìm danh sách người dùng theo mảng ID; trả về mảng rỗng nếu danh sách đầu vào rỗng. */
   async findByIds(ids: string[]): Promise<User[]> {
     if (ids.length === 0) return [];
     return this.repo
@@ -61,7 +61,7 @@ export class UserRepository {
       .getMany();
   }
 
-  /** Tìm kiếm by student code (UserRepository). */
+  /** Tìm một người dùng theo mã sinh viên. */
   async findByStudentCode(code: string): Promise<User | null> {
     return this.repo
       .createQueryBuilder('user')
@@ -70,7 +70,7 @@ export class UserRepository {
       .getOne();
   }
 
-  /** Tìm kiếm by card number (UserRepository). */
+  /** Tìm một người dùng theo mã thẻ thư viện. */
   async findByCardNumber(card: string): Promise<User | null> {
     return this.repo
       .createQueryBuilder('user')
@@ -79,7 +79,7 @@ export class UserRepository {
       .getOne();
   }
 
-  /** Tìm kiếm all (UserRepository). */
+  /** Lấy danh sách toàn bộ người dùng có phân trang, sắp xếp theo thời gian tạo mới nhất. */
   async findAll(skip = 0, limit = 200): Promise<[User[], number]> {
     return this.repo
       .createQueryBuilder('user')
@@ -90,7 +90,7 @@ export class UserRepository {
       .getManyAndCount();
   }
 
-  /** Tìm kiếm staff (UserRepository). */
+  /** Lấy danh sách nhân sự đang hoạt động (loại trừ vai trò `patron` và `user`), có thể lọc theo danh sách ID. */
   async findStaff(ids?: string[]): Promise<User[]> {
     const qb = this.repo
       .createQueryBuilder('user')
@@ -108,20 +108,20 @@ export class UserRepository {
       .getMany();
   }
 
-  /** Tạo mới trong UserRepository. */
+  /** Tạo và lưu mới một bản ghi người dùng vào cơ sở dữ liệu. */
   async create(data: Partial<User>): Promise<User> {
     const user = this.repo.create(data);
     return this.repo.save(user);
   }
 
-  /** Cập nhật trong UserRepository. */
+  /** Cập nhật thông tin người dùng theo ID và trả về bản ghi mới nhất, hoặc `null` nếu không tìm thấy. */
   async update(id: string, data: Partial<User>): Promise<User | null> {
     const result = await this.repo.update(id, data);
     if (result.affected === 0) return null;
     return this.findById(id);
   }
 
-  /** Xóa trong UserRepository. */
+  /** Xóa vĩnh viễn bản ghi người dùng theo ID và trả về kết quả thành công hay không. */
   async delete(id: string): Promise<boolean> {
     const result = await this.repo.delete(id);
     return (result.affected ?? 0) > 0;

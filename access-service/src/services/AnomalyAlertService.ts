@@ -18,7 +18,7 @@ export interface AnomalyDetectionResult {
 
 const logRepo = () => AppDataSource.getRepository(AccessLog);
 
-/** Xử lý tác vụ detect anomalies (AnomalyAlertService). */
+/** Quét nhật ký ra/vào của độc giả trong khoảng thời gian gần đây để phát hiện bất thường như vào/ra quá nhiều hoặc bị từ chối liên tiếp. */
 export async function detectAnomalies(
   patronId: string,
   timeWindowMinutes: number = 60
@@ -86,7 +86,7 @@ export async function detectAnomalies(
   };
 }
 
-/** Gửi anomaly alert (AnomalyAlertService). */
+/** Gửi cảnh báo bất thường ra log hệ thống và trả về xác nhận đã phát cảnh báo. */
 export async function sendAnomalyAlert(
   alert: AnomalyAlert
 ): Promise<{ sent: boolean; alertId: string }> {
@@ -98,7 +98,7 @@ export async function sendAnomalyAlert(
   };
 }
 
-/** Xử lý anomaly detection (AnomalyAlertService). */
+/** Chạy phát hiện bất thường cho một độc giả và gửi toàn bộ cảnh báo phát hiện được. */
 export async function processAnomalyDetection(
   patronId: string
 ): Promise<{ processed: number; alerts: AnomalyAlert[] }> {

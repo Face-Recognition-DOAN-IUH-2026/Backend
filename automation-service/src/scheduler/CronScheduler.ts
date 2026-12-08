@@ -45,7 +45,7 @@ const handlers: Record<string, HandlerFn> = {
 export class CronScheduler {
   private scheduledTasks = new Map<string, cron.ScheduledTask>();
 
-  /** Khởi chạy trong CronScheduler. */
+  /** Tải các tác vụ tự động đang kích hoạt từ cơ sở dữ liệu để lập lịch cron hoặc đăng ký lắng nghe sự kiện tương ứng. */
   async start() {
     const tasks = await taskRepo().find({ where: { isActive: true } });
 
@@ -60,7 +60,7 @@ export class CronScheduler {
     console.log(`CronScheduler started with ${tasks.length} tasks`);
   }
 
-  /** Lập lịch task (CronScheduler). */
+  /** Kiểm tra biểu thức cron của tác vụ và đăng ký lịch chạy định kỳ vào bản đồ tác vụ đang hoạt động. */
   private scheduleTask(task: AutomationTask) {
     if (!task.cronExpression) return;
 
@@ -77,7 +77,7 @@ export class CronScheduler {
     console.log(`Scheduled task: ${task.name} (${task.cronExpression})`);
   }
 
-  /** Đăng ký event handler (CronScheduler). */
+  /** Đăng ký hàm lắng nghe trên EventBus cho tác vụ hướng sự kiện để thực thi khi sự kiện khớp được phát ra. */
   private registerEventHandler(task: AutomationTask) {
     if (!task.eventType) return;
 
@@ -87,7 +87,7 @@ export class CronScheduler {
     console.log(`Registered event handler: ${task.name} -> ${task.eventType}`);
   }
 
-  /** Thực thi task (CronScheduler). */
+  /** Ghi nhận lượt chạy mới, thực thi handler tương ứng của tác vụ và cập nhật trạng thái kết quả cũng như thời điểm chạy cuối. */
   async executeTask(task: AutomationTask, triggerType: 'cron' | 'event' | 'manual', event?: AutomationEvent) {
     const run = runRepo().create({
       taskId: task.id,
@@ -124,7 +124,7 @@ export class CronScheduler {
     await taskRepo().save(task);
   }
 
-  /** Dừng trong CronScheduler. */
+  /** Dừng toàn bộ tác vụ cron đang chạy và xóa danh sách lịch đã đăng ký. */
   async stop() {
     for (const [id, scheduled] of this.scheduledTasks) {
       scheduled.stop();

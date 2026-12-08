@@ -36,7 +36,7 @@ export class AssignmentService {
   private audit: Repository<ScheduleAuditLog>;
   private users: StaffClient;
 
-  /** Khởi tạo instance AssignmentService. */
+  /** Khởi tạo dịch vụ phân công lịch trực với các repository và client nhân viên cần thiết. */
   constructor(
     schedules: Repository<StaffSchedule> = AppDataSource.getRepository(StaffSchedule),
     shifts: Repository<StaffShift> = AppDataSource.getRepository(StaffShift),
@@ -55,7 +55,7 @@ export class AssignmentService {
     this.users = users;
   }
 
-  /** Sinh dữ liệu from template (AssignmentService). */
+  /** Tự động tạo các lịch phân công trong khoảng ngày từ các mẫu lịch đang hoạt động nếu chưa tồn tại. */
   async generateFromTemplate(actorId: string, from: string, to: string) {
     const templates = await this.templates.findBy({ isActive: true });
     const created: StaffSchedule[] = [];
@@ -91,7 +91,7 @@ export class AssignmentService {
     return { created: created.length, items: created };
   }
 
-  /** Liệt kê danh sách assignments (AssignmentService). */
+  /** Truy vấn danh sách lịch phân công có phân trang và bộ lọc, đồng thời bổ sung thông tin ca, khu vực, nhân viên và chấm công. */
   async listAssignments(filters: { from?: string; to?: string; staffId?: string; zoneId?: string; shiftId?: string; status?: string; page?: number; limit?: number }) {
     const where: any = {};
     if (filters.from && filters.to) where.workDate = Between(filters.from, filters.to);
@@ -116,7 +116,7 @@ export class AssignmentService {
     return { items: enriched.items, total, page, limit };
   }
 
-  /** Xử lý tác vụ advisory lock key (AssignmentService). */
+  /** Tạo khóa số nguyên cho pg_advisory_xact_lock từ mã ca, khu vực và ngày làm việc để tránh xung đột đồng thời. */
   private advisoryLockKey(shiftId: string, zoneId: string, workDate: string): number {
     let hash = 0;
     const str = `${shiftId}::${zoneId}::${workDate}`;
@@ -128,7 +128,7 @@ export class AssignmentService {
     return Math.abs(hash);
   }
 
-  /** Tạo mới assignment (AssignmentService). */
+  /** Tạo mới một lịch phân công sau khi kiểm tra trùng lịch, ngày hợp lệ, xung đột khu vực, chồng giờ ca và giới hạn nhân sự. */
   async createAssignment(actorId: string, body: Partial<StaffSchedule>, force?: boolean) {
     await ensureScheduleTargets(this.users, this.shifts, this.zones, body.staffId!, body.shiftId!, body.zoneId!);
     const warnings: string[] = [];
@@ -178,7 +178,7 @@ export class AssignmentService {
     return warnings.length ? { ...schedule, warnings } : schedule;
   }
 
-  /** Cập nhật assignment (AssignmentService). */
+  /** Cập nhật lịch phân công theo mã, kiểm tra lại các điều kiện xung đột trong giao dịch và phát sự kiện thay đổi lịch. */
   async updateAssignment(actorId: string, id: string, body: Partial<StaffSchedule>, force?: boolean) {
     const schedule = await this.schedules.findOneBy({ id });
     if (!schedule) throw new NotFoundError('Assignment not found');
@@ -222,14 +222,14 @@ export class AssignmentService {
     return warnings.length ? { ...saved, warnings } : saved;
   }
 
-  /** Xử lý tác vụ move assignment (AssignmentService). */
+  /** Điều chuyển lịch phân công sang ca, khu vực hoặc ngày khác và ghi nhận thao tác di chuyển vào nhật ký kiểm toán. */
   async moveAssignment(actorId: string, id: string, body: Partial<StaffSchedule>) {
     const moved = await this.updateAssignment(actorId, id, body);
     await writeAuditLog(this.audit, 'assignment.moved', 'staff_schedule', id, actorId, body);
     return moved;
   }
 
-  /** Xóa assignment (AssignmentService). */
+  /** Hủy lịch phân công theo mã (chuyển trạng thái sang cancelled), ghi nhật ký kiểm toán và phát sự kiện thông báo. */
   async deleteAssignment(actorId: string, id: string) {
     const schedule = await this.schedules.findOneBy({ id });
     if (!schedule) throw new NotFoundError('Assignment not found');
@@ -249,7 +249,7 @@ export class AssignmentService {
     return { deleted: true, id };
   }
 
-  /** Xóa week assignments (AssignmentService). */
+  /** Hủy hàng loạt các lịch phân công chưa hoàn thành từ ngày hiện tại đến cuối khoảng chọn và tùy chọn gửi thông báo. */
   async deleteWeekAssignments(actorId: string, from: string, to: string, notify: boolean) {
     const today = toUtcDateStr();
 
@@ -307,12 +307,12 @@ export class AssignmentService {
   }
 
 
-  /** Liệt kê danh sách mine (AssignmentService). */
+  /** Lấy danh sách lịch phân công của riêng một nhân viên trong khoảng ngày yêu cầu. */
   async listMine(staffId: string, from?: string, to?: string) {
     return this.listAssignments({ staffId, from, to });
   }
 
-  /** Xử lý tác vụ confirm assignment (AssignmentService). */
+  /** Nhân viên tự xác nhận nhận ca trực thuộc về mình nếu lịch chưa bị hủy. */
   async confirmAssignment(staffId: string, id: string) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, id);
     if (schedule.status === 'cancelled') throw new ConflictError('Assignment is cancelled');
@@ -322,7 +322,7 @@ export class AssignmentService {
     return schedule;
   }
 
-  /** Xử lý tác vụ admin confirm assignment (AssignmentService). */
+  /** Quản trị viên xác nhận lịch phân công theo mã và ghi nhận người xác nhận vào nhật ký kiểm toán. */
   async adminConfirmAssignment(actorId: string, id: string) {
     const schedule = await this.schedules.findOneBy({ id });
     if (!schedule) throw new NotFoundError('Assignment not found');
@@ -334,7 +334,7 @@ export class AssignmentService {
     return schedule;
   }
 
-  /** Tạo mới assignments bulk (AssignmentService). */
+  /** Tạo hàng loạt lịch phân công trong một giao dịch duy nhất, kiểm tra xung đột và phát sự kiện cho từng lịch mới. */
   async createAssignmentsBulk(actorId: string, items: Array<{ staffId: string; shiftId: string; zoneId: string; workDate: string; note?: string | null; status?: string }>, force?: boolean) {
     await Promise.all(items.map((item) =>
       Promise.all([
@@ -475,7 +475,7 @@ export class AssignmentService {
     return result;
   }
 
-  /** Xử lý tác vụ auto schedule (AssignmentService). */
+  /** Đề xuất phân công tự động theo hai bước: ưu tiên áp dụng mẫu lịch trước, sau đó lấp đầy các ca thiếu người theo khối lượng công việc tăng dần. */
   async autoSchedule(actorId: string, from: string, to: string) {
     const activeShifts = await this.shifts.findBy({ isActive: true });
     const activeZones = await this.zones.findBy({ isActive: true });
@@ -655,7 +655,7 @@ export class AssignmentService {
     return { proposed, skipped: skipped.length, total: proposed.length, actualFrom, actualTo: to, understaffed };
   }
 
-  /** Xử lý tác vụ filter active schedule targets (AssignmentService). */
+  /** Lọc danh sách lịch phân công chỉ giữ lại các bản ghi có ca trực và khu vực vẫn đang hoạt động. */
   private async filterActiveScheduleTargets(items: StaffSchedule[]) {
     if (!items.length) return items;
     const shiftIds = [...new Set(items.map((item) => item.shiftId))];
@@ -669,7 +669,7 @@ export class AssignmentService {
     return items.filter((item) => activeShiftIds.has(item.shiftId) && activeZoneIds.has(item.zoneId));
   }
 
-  /** Đảm bảo no duplicate assignment (AssignmentService). */
+  /** Kiểm tra nhân viên đã được phân công vào cùng ca, khu vực và ngày hay chưa; ném ConflictError hoặc trả cảnh báo nếu force. */
   private async ensureNoDuplicateAssignment(staffId: string, shiftId: string, zoneId: string, workDate: string, exceptId?: string, force?: boolean) {
     const where: any = {
       staffId,
@@ -687,7 +687,7 @@ export class AssignmentService {
     return undefined;
   }
 
-  /** Đảm bảo future date (AssignmentService). */
+  /** Kiểm tra ngày làm việc phải từ hôm qua trở về sau, ném BadRequestError nếu nằm xa hơn trong quá khứ. */
   private async ensureFutureDate(workDate: string) {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
@@ -697,7 +697,7 @@ export class AssignmentService {
     }
   }
 
-  /** Đảm bảo no zone conflict on same day (AssignmentService). */
+  /** Kiểm tra nhân viên không bị phân công ở hai khu vực khác nhau trong cùng một ngày; ném lỗi hoặc cảnh báo nếu force. */
   private async ensureNoZoneConflictOnSameDay(staffId: string, zoneId: string, workDate: string, exceptId?: string, force?: boolean) {
     const where: any = {
       staffId,
@@ -713,7 +713,7 @@ export class AssignmentService {
     return undefined;
   }
 
-  /** Đảm bảo no shift time overlap (AssignmentService). */
+  /** Kiểm tra khung giờ ca mới không bị chồng chéo với các ca khác của cùng nhân viên trong ngày. */
   private async ensureNoShiftTimeOverlap(staffId: string, shiftId: string, workDate: string, exceptId?: string, force?: boolean) {
     const newShift = await requireShift(this.shifts, shiftId);
     const newStart = newShift.startTime.slice(0, 5);
@@ -751,7 +751,7 @@ export class AssignmentService {
     return undefined;
   }
 
-  /** Đảm bảo no overstaffing (AssignmentService). */
+  /** Kiểm tra số lượng nhân viên hiện tại trong ca và khu vực chưa vượt quá giới hạn maxStaff. */
   private async ensureNoOverstaffing(shiftId: string, zoneId: string, workDate: string, force?: boolean, manager?: import('typeorm').EntityManager) {
     const shift = await requireShift(this.shifts, shiftId);
     if (!shift.maxStaff) return undefined;
@@ -767,7 +767,7 @@ export class AssignmentService {
     return undefined;
   }
 
-  /** Xử lý tác vụ enrich assignments (AssignmentService). */
+  /** Bổ sung thông tin chi tiết ca trực, khu vực, trạng thái chấm công và hồ sơ nhân viên cho danh sách lịch phân công. */
   private async enrichAssignments(items: StaffSchedule[], filterActive = false) {
     if (!items.length) {
       return { items: [], total: 0 };

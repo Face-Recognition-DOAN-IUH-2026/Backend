@@ -1,7 +1,7 @@
 import { scheduleClient, notificationClient, userClient } from '../clients/serviceClients';
 import { toUtcDateStr } from '../../../shared/utils/date';
 
-/** Kiểm tra staff absence (checkStaffAbsence). */
+/** Kiểm tra lịch trực trong ngày để phát hiện nhân viên chưa check-in quá 15 phút sau giờ bắt đầu ca và gửi cảnh báo cho quản trị viên. */
 export async function checkStaffAbsence(config: Record<string, any>): Promise<any> {
   let assignments;
   try {

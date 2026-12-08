@@ -5,12 +5,12 @@ import { toUtcDateStr } from '../../../shared/utils/date';
 
 type FetchResult = { ok: true; data: any } | { ok: false; error: string };
 
-/** Xử lý tác vụ today str (DataCollector). */
+/** Lấy chuỗi ngày hiện tại theo chuẩn UTC để lọc dữ liệu trong ngày. */
 function todayStr() {
   return toUtcDateStr();
 }
 
-/** Xử lý tác vụ internal headers (DataCollector). */
+/** Tạo header HTTP chứa service token nội bộ của `ai-service` để gọi API giữa các dịch vụ. */
 function internalHeaders() {
   return {
     Authorization: `Bearer ${getServiceToken('ai-service', config.serviceJwtSecret)}`,
@@ -18,7 +18,7 @@ function internalHeaders() {
   };
 }
 
-/** Lấy thông tin json (DataCollector). */
+/** Gọi API GET tới dịch vụ khác với timeout 4.5 giây và trả về kết quả dạng `FetchResult` kèm thông báo lỗi nếu thất bại. */
 async function getJson(baseUrl: string, path: string, token?: string): Promise<FetchResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4500);
@@ -40,7 +40,7 @@ async function getJson(baseUrl: string, path: string, token?: string): Promise<F
   }
 }
 
-/** Liệt kê danh sách trong DataCollector. */
+/** Chuẩn hóa dữ liệu phản hồi dạng mảng trực tiếp hoặc bọc trong `items` / `daily` thành một mảng thống nhất. */
 function list(data: any): any[] {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.items)) return data.items;
@@ -48,14 +48,14 @@ function list(data: any): any[] {
   return [];
 }
 
-/** Đếm số lượng active borrowers (DataCollector). */
+/** Cộng tổng số lượt sách đang mượn từ danh sách bạn đọc đang có phiếu mượn. */
 function countActiveBorrowers(rows: any[]) {
   return rows.reduce((sum, item) => (
     sum + Number(item.total_active_borrows ?? item.totalActiveBorrows ?? item.active_count ?? item.borrow_count ?? item.total_books ?? 0)
   ), 0);
 }
 
-/** Đếm số lượng overdue borrowers (DataCollector). */
+/** Cộng tổng số lượt sách quá hạn từ danh sách bạn đọc đang có phiếu mượn. */
 function countOverdueBorrowers(rows: any[]) {
   return rows.reduce((sum, item) => (
     sum + Number(item.overdue_count ?? item.overdueCount ?? item.total_overdue ?? item.overdue_borrows ?? 0)
@@ -63,7 +63,7 @@ function countOverdueBorrowers(rows: any[]) {
 }
 
 export class DataCollector {
-  /** Xử lý tác vụ collect (DataCollector). */
+  /** Thu thập song song dữ liệu ra vào, mượn trả, kho sách và lịch trực trong ngày để tạo ảnh chụp vận hành thư viện. */
   async collect(token: string): Promise<LibraryOperationsSnapshot> {
     const today = todayStr();
     const [

@@ -22,7 +22,7 @@ export class ShiftService {
   private templates: Repository<StaffScheduleTemplate>;
   private audit: Repository<ScheduleAuditLog>;
 
-  /** Khởi tạo instance ShiftService. */
+  /** Khởi tạo dịch vụ quản lý ca trực với các repository cần thiết. */
   constructor(
     shifts: Repository<StaffShift> = AppDataSource.getRepository(StaffShift),
     schedules: Repository<StaffSchedule> = AppDataSource.getRepository(StaffSchedule),
@@ -35,7 +35,7 @@ export class ShiftService {
     this.audit = audit;
   }
 
-  /** Tạo mới shift (ShiftService). */
+  /** Tạo mới ca trực nhân viên, xóa cache danh sách ca trực và ghi nhật ký kiểm toán. */
   async createShift(actorId: string, body: Partial<StaffShift>) {
     const shift = await this.shifts.save(this.shifts.create(body));
     await RedisCacheService.del('schedule:shifts:list');
@@ -43,7 +43,7 @@ export class ShiftService {
     return shift;
   }
 
-  /** Liệt kê danh sách shifts (ShiftService). */
+  /** Lấy danh sách ca trực sắp xếp theo giờ bắt đầu, ưu tiên đọc từ cache Redis. */
   async listShifts() {
     const cached = await RedisCacheService.get<StaffShift[]>('schedule:shifts:list');
     if (cached) return cached;
@@ -52,7 +52,7 @@ export class ShiftService {
     return shifts;
   }
 
-  /** Cập nhật shift (ShiftService). */
+  /** Cập nhật thông tin ca trực theo mã, xóa cache danh sách và ghi nhật ký kiểm toán. */
   async updateShift(actorId: string, id: string, body: Partial<StaffShift>) {
     const shift = await this.shifts.findOneBy({ id });
     if (!shift) throw new NotFoundError('Shift not found');
@@ -63,7 +63,7 @@ export class ShiftService {
     return saved;
   }
 
-  /** Xóa shift (ShiftService). */
+  /** Ngừng kích hoạt ca trực, hủy các lịch phân công và mẫu lịch phụ thuộc rồi ghi nhật ký kiểm toán. */
   async deleteShift(actorId: string, id: string) {
     const shift = await this.shifts.findOneBy({ id });
     if (!shift) throw new NotFoundError('Shift not found');

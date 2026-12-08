@@ -3,7 +3,7 @@ import { AppDataSource } from '../data-source';
 import { User } from '../entities';
 import { EventEnvelope } from '../../../shared/AmqpClient';
 
-/** Khởi chạy amqp subscriber (AmqpSubscriber). */
+/** Khởi chạy subscriber RabbitMQ lắng nghe sự kiện thay đổi trạng thái ra/vào từ access-service để đồng bộ vào bảng users. */
 export async function startAmqpSubscriber(): Promise<void> {
   try {
     await amqpClient.connect();

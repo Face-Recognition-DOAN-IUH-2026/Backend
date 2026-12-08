@@ -15,7 +15,7 @@ const runRepo = () => AppDataSource.getRepository(AiRun);
 
 const chatSchema = z.object({ question: z.string().min(1).max(1000) });
 
-/** Xử lý tác vụ dto (AiService). */
+/** Chuyển đổi entity `AiInsight` từ cơ sở dữ liệu sang DTO trả về cho API. */
 function dto(entity: AiInsight): AiInsightDto {
   return {
     id: entity.id,
@@ -33,7 +33,7 @@ function dto(entity: AiInsight): AiInsightDto {
   };
 }
 
-/** Xử lý tác vụ compact snapshot (AiService). */
+/** Rút gọn ảnh chụp vận hành thư viện để chỉ giữ các chỉ số tổng hợp chính. */
 function compactSnapshot(snapshot: LibraryOperationsSnapshot) {
   return {
     active_patrons: snapshot.active_patrons,
@@ -49,7 +49,7 @@ export class AiService {
   private collector = new DataCollector();
   private openRouter = new OpenRouterClient();
 
-  /** Lấy thông tin summary (AiService). */
+  /** Lấy tóm tắt trung tâm điều hành AI từ cache nếu còn hạn, hoặc chạy phân tích mới và fallback về cache cũ khi gặp lỗi. */
   async getSummary(token: string, force = false): Promise<CommandCenterSummary> {
     if (!force) {
       const cached = await this.getCachedSummary();
@@ -64,7 +64,7 @@ export class AiService {
     }
   }
 
-  /** Liệt kê danh sách insights (AiService). */
+  /** Liệt kê tối đa 100 insight AI mới nhất theo bộ lọc trạng thái, danh mục và mức độ nghiêm trọng. */
   async listInsights(filters: { status?: string; category?: string; severity?: string }) {
     const where: any = {};
     if (filters.status) where.status = filters.status;
@@ -78,7 +78,7 @@ export class AiService {
     return { items: items.map(dto), total: items.length };
   }
 
-  /** Xử lý tác vụ dismiss insight (AiService). */
+  /** Đánh dấu một insight AI là đã bỏ qua (`dismissed`) và trả về DTO đã cập nhật. */
   async dismissInsight(id: string) {
     const insight = await insightRepo().findOneBy({ id });
     if (!insight) throw new HttpError(404, 'Insight not found');
@@ -86,7 +86,7 @@ export class AiService {
     return dto(await insightRepo().save(insight));
   }
 
-  /** Xử lý tác vụ recommend books (AiService). */
+  /** Gợi ý tối đa 8 đầu sách còn sẵn cho độc giả dựa trên lịch sử mượn (tác giả, thể loại) và tỷ lệ bản sao khả dụng. */
   async recommendBooks(token: string, studentCode: string): Promise<BookRecommendationResponse> {
     const [historyRes, booksRes] = await Promise.all([
       this.fetchInternal(`${config.borrowServiceUrl}/borrow/internal/patrons/${studentCode}/history`),
@@ -175,7 +175,7 @@ export class AiService {
     };
   }
 
-  /** Truy xuất with auth (AiService). */
+  /** Gửi yêu cầu GET kèm JWT của người dùng tới dịch vụ nội bộ, trả về mảng rỗng nếu lỗi hoặc quá thời gian. */
   private async fetchWithAuth(url: string, token: string): Promise<any> {
     try {
       const res = await fetch(url, {
@@ -189,7 +189,7 @@ export class AiService {
     }
   }
 
-  /** Truy xuất internal (AiService). */
+  /** Gửi yêu cầu GET nội bộ kèm service token của `ai-service`, trả về mảng rỗng nếu thất bại. */
   private async fetchInternal(url: string): Promise<any> {
     try {
       const res = await fetch(url, {
@@ -203,7 +203,7 @@ export class AiService {
     }
   }
 
-  /** Xử lý tác vụ explain insight (AiService). */
+  /** Trả về giải thích chi tiết và chuỗi suy luận (`reasoning_trace`) cho một insight theo ID. */
   async explainInsight(id: string): Promise<InsightExplanation> {
     const insight = await insightRepo().findOneBy({ id });
     if (!insight) throw new HttpError(404, 'Insight not found');
@@ -227,7 +227,7 @@ export class AiService {
     };
   }
 
-  /** Xử lý hội thoại trong AiService. */
+  /** Trả lời câu hỏi quản trị của người dùng dựa trên ảnh chụp vận hành hiện tại, insight đang mở và tài liệu RAG. */
   async chat(token: string, body: unknown) {
     const { question } = chatSchema.parse(body);
     const [snapshot, kbDocs] = await Promise.all([
@@ -239,7 +239,7 @@ export class AiService {
     return { ...answer, generated_at: new Date().toISOString() };
   }
 
-  /** Lấy thông tin cached summary (AiService). */
+  /** Lấy kết quả tóm tắt từ lần chạy AI thành công gần nhất trong CSDL nếu chưa quá thời hạn cấu hình. */
   private async getCachedSummary(ignoreAge = false): Promise<CommandCenterSummary | null> {
     const latestRun = await runRepo().findOne({ where: { status: 'success' }, order: { createdAt: 'DESC' } });
     if (!latestRun) return null;
@@ -262,7 +262,7 @@ export class AiService {
     };
   }
 
-  /** Sinh dữ liệu summary (AiService). */
+  /** Thu thập dữ liệu vận hành, gọi mô hình AI phân tích, rồi lưu phiên chạy và các insight mới vào CSDL. */
   private async generateSummary(token: string): Promise<CommandCenterSummary> {
     const snapshot = await this.collector.collect(token);
     const run = runRepo().create({
@@ -313,7 +313,7 @@ export class AiService {
 
 export const aiService = new AiService();
 
-/** Xây dựng reasoning trace (AiService). */
+/** Tạo chuỗi văn bản trình bày từng bước suy luận của insight khi bản ghi `AiRun` không lưu sẵn trace. */
 function buildReasoningTrace(insight: AiInsight): string {
   const lines: string[] = [];
   lines.push(`=== Reasoning Trace for: ${insight.title} ===`);

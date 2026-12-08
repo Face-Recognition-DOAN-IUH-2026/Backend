@@ -24,14 +24,14 @@ export interface UserContext {
   fullName?: string;
 }
 
-/** Xây dựng tools description (agent). */
+/** Tạo chuỗi mô tả danh sách công cụ hiện có (tên và chức năng) để đưa vào system prompt cho mô hình ngôn ngữ. */
 function buildToolsDescription(toolDefs: ToolDef[]): string {
   return toolDefs
     .map(t => `- ${t.name}: ${t.description}`)
     .join('\n');
 }
 
-/** Xây dựng system prompt (agent). */
+/** Xây dựng system prompt đầy đủ cho trợ lý thư viện TVTL, kết hợp ngữ cảnh tài liệu RAG, quyền hạn theo vai trò người dùng và danh sách công cụ được phép gọi. */
 export function buildSystemPrompt(
   contextDocuments: RetrievedDocument[],
   userContext?: UserContext,
@@ -108,7 +108,7 @@ ${userContextPrompt}
 ${kbContext}`;
 }
 
-/** Định dạng schedule json (agent). */
+/** Chuyển đổi chuỗi JSON chứa lịch mở cửa thư viện (`schedule`) trong phản hồi của mô hình thành văn bản tiếng Việt dễ đọc. */
 export function formatScheduleJson(text: string): string {
   if (!text) return text;
 
@@ -148,7 +148,7 @@ export function formatScheduleJson(text: string): string {
   return text;
 }
 
-/** Xử lý tác vụ extract balanced json objects (agent). */
+/** Trích xuất các khối JSON cân bằng dấu ngoặc nhọn từ phản hồi văn bản của mô hình, bỏ qua payload `:::book_card`. */
 function extractBalancedJsonObjects(text: string): Array<{ raw: string; start: number; end: number }> {
   const results: Array<{ raw: string; start: number; end: number }> = [];
   let i = 0;
@@ -199,7 +199,7 @@ function extractBalancedJsonObjects(text: string): Array<{ raw: string; start: n
   return results;
 }
 
-/** Chuẩn hóa json keys (agent). */
+/** Chuẩn hóa toàn bộ khóa của đối tượng JSON về chữ thường và loại bỏ khoảng trắng thừa để phân tích lời gọi công cụ ổn định hơn. */
 function normalizeJsonKeys(obj: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(obj)) {
@@ -208,7 +208,7 @@ function normalizeJsonKeys(obj: Record<string, any>): Record<string, any> {
   return out;
 }
 
-/** Xử lý tác vụ sanitize natural response (agent). */
+/** Làm sạch phản hồi tự nhiên của mô hình bằng cách loại bỏ các khối JSON hoặc thẻ gọi công cụ bị rò rỉ ra văn bản trả về cho người dùng. */
 export function sanitizeNaturalResponse(text: string): string {
   if (!text) return '';
   let cleaned = text;
@@ -247,7 +247,7 @@ export function sanitizeNaturalResponse(text: string): string {
   return cleaned;
 }
 
-/** Phân tích cú pháp tool calls (agent). */
+/** Phân tích phản hồi văn bản của mô hình để trích xuất danh sách lời gọi công cụ từ JSON chuẩn, định dạng NIM hoặc thẻ `<tool_call>`. */
 export function parseToolCalls(assistantMessage: string): Array<{ name: string; args: Record<string, any> }> {
   const toolCalls: Array<{ name: string; args: Record<string, any> }> = [];
 
@@ -326,7 +326,7 @@ export function parseToolCalls(assistantMessage: string): Array<{ name: string; 
   return toolCalls;
 }
 
-/** Xử lý message (agent). */
+/** Xử lý tin nhắn chat thông thường: truy xuất ngữ cảnh RAG, kiểm tra ngưỡng bằng chứng, chạy vòng lặp gọi công cụ tối đa 3 bước và trả về câu trả lời đã kiểm chứng trích dẫn. */
 export async function processMessage(
   message: string,
   sessionId: string,
@@ -550,7 +550,7 @@ interface CompanionToolCall {
   native: boolean;
 }
 
-/** Xử lý companion message (agent). */
+/** Xử lý tin nhắn ở chế độ Companion dạng stream: phát từng phần văn bản, thực thi công cụ, tổng hợp giọng nói kèm viseme và lưu ký ức dài hạn cho độc giả. */
 export async function* processCompanionMessage(
   input: CompanionMessageInput,
 ): AsyncGenerator<CompanionChunk> {

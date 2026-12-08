@@ -24,7 +24,7 @@ const notificationCircuit = new CircuitBreaker(5, 60_000);
 
 const REGISTER_ROLES: ReadonlySet<string> = new Set(['user', 'staff', 'patron', 'admin']);
 
-/** Xử lý tác vụ post to notification (AuthService). */
+/** Gửi yêu cầu HTTP POST tới notification-service kèm circuit breaker và cơ chế retry tự động. */
 async function postToNotification(path: string, body: Record<string, any>): Promise<any> {
   return retryWithBackoff(async () => {
     if (!notificationCircuit.canRequest()) {
@@ -51,24 +51,24 @@ async function postToNotification(path: string, body: Record<string, any>): Prom
 }
 
 export class AuthService {
-  /** Khởi tạo instance AuthService. */
+  /** Khởi tạo dịch vụ xác thực với repository người dùng và dịch vụ Redis. */
   constructor(
     private userRepo: UserRepository,
     private redis: RedisService,
   ) {}
 
-  /** Chuẩn hóa email (AuthService). */
+  /** Chuẩn hóa địa chỉ email bằng cách cắt khoảng trắng và chuyển về chữ thường. */
   private normalizeEmail(email: string): string {
     return String(email || '').trim().toLowerCase();
   }
 
-  /** Kiểm tra trạng thái valid email (AuthService). */
+  /** Kiểm tra định dạng hợp lệ của địa chỉ email bằng biểu thức chính quy. */
   private isValidEmail(email: string): boolean {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
   }
 
-  /** Đăng ký trong AuthService. */
+  /** Đăng ký tài khoản mới (hỗ trợ vai trò user, staff, patron, admin hoặc custom role), tạo thẻ thư viện nếu là độc giả và gửi email xác thực. */
   async register(dto: RegisterDto, callerRole?: string): Promise<AuthResponse> {
     if (!dto.email || dto.email.trim() === '') {
       throw new BadRequestError('Email is required');
@@ -152,7 +152,7 @@ export class AuthService {
     return this.buildAuthResponse(user);
   }
 
-  /** Xử lý đăng nhập trong AuthService. */
+  /** Xác thực đăng nhập bằng mã sinh viên hoặc email và mật khẩu, kiểm tra trạng thái hoạt động/hạn thẻ và trả về cặp token. */
   async login(dto: LoginDto): Promise<AuthResponse> {
     let user: User | null = null;
 
@@ -180,14 +180,14 @@ export class AuthService {
     return this.buildAuthResponse(user);
   }
 
-  /** Lấy thông tin user by id (AuthService). */
+  /** Lấy thông tin công khai của người dùng theo ID; ném lỗi nếu không tìm thấy. */
   async getUserById(id: string): Promise<UserPublicDto> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new UnauthorizedError('User not found');
     return this.toPublic(user);
   }
 
-  /** Làm mới token (AuthService). */
+  /** Xác thực refresh token, kiểm tra trạng thái tài khoản/hạn thẻ và cấp phát cặp access/refresh token mới. */
   async refreshToken(refreshTokenStr: string): Promise<{ access_token: string; refresh_token: string; token_type: string }> {
     const payload = this.verifyToken(refreshTokenStr, 'refresh');
     const user = await this.userRepo.findById(payload.userId);
@@ -208,7 +208,7 @@ export class AuthService {
     return { access_token: accessToken, refresh_token: newRefreshToken, token_type: 'bearer' };
   }
 
-  /** Xử lý tác vụ forgot password (AuthService). */
+  /** Tạo mã OTP đặt lại mật khẩu 6 chữ số, lưu vào Redis và gửi qua email cho tài khoản đang hoạt động. */
   async forgotPassword(email: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     console.log(`[ForgotPassword] Looking up email: ${normalizedEmail}`);
@@ -238,7 +238,7 @@ export class AuthService {
     }
   }
 
-  /** Xác thực reset code (AuthService). */
+  /** Kiểm tra tính hợp lệ của mã OTP đặt lại mật khẩu so với giá trị lưu trong Redis. */
   async verifyResetCode(email: string, code: string): Promise<boolean> {
     const storedCode = await this.redis.getPasswordResetCode(email.toLowerCase());
     if (!storedCode || storedCode !== code) {
@@ -247,7 +247,7 @@ export class AuthService {
     return true;
   }
 
-  /** Xử lý tác vụ reset password (AuthService). */
+  /** Đặt lại mật khẩu mới sau khi xác thực mã OTP hợp lệ và xóa mã khỏi Redis. */
   async resetPassword(email: string, code: string, newPassword: string): Promise<void> {
     const isValid = await this.verifyResetCode(email, code);
     if (!isValid) {
@@ -265,7 +265,7 @@ export class AuthService {
     await this.redis.deletePasswordResetCode(email.toLowerCase());
   }
 
-  /** Gửi verification email (AuthService). */
+  /** Sinh mã OTP xác thực email 6 chữ số, lưu vào Redis và gửi qua notification-service. */
   async sendVerificationEmail(email: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     const code = crypto.randomInt(100000, 999999).toString();
@@ -281,7 +281,7 @@ export class AuthService {
     }
   }
 
-  /** Xác thực email (AuthService). */
+  /** Xác minh mã OTP kích hoạt tài khoản, chuyển trạng thái người dùng sang `active` và xóa mã khỏi Redis. */
   async verifyEmail(email: string, code: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     const storedCode = await this.redis.getEmailVerificationCode(normalizedEmail);
@@ -299,7 +299,7 @@ export class AuthService {
     await this.redis.deleteEmailVerificationCode(normalizedEmail);
   }
 
-  /** Xử lý tác vụ resend verification email (AuthService). */
+  /** Gửi lại email chứa mã OTP xác thực cho tài khoản chưa kích hoạt. */
   async resendVerificationEmail(email: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.userRepo.findByEmail(normalizedEmail);
@@ -308,7 +308,7 @@ export class AuthService {
     await this.sendVerificationEmail(normalizedEmail);
   }
 
-  /** Xử lý tác vụ request email correction (AuthService). */
+  /** Cho phép tài khoản chưa xác thực yêu cầu đổi sang email mới và gửi mã OTP xác nhận tới email đó. */
   async requestEmailCorrection(currentEmail: string, newEmail: string): Promise<void> {
     const normalizedCurrent = currentEmail.trim().toLowerCase();
     const normalizedNew = newEmail.trim().toLowerCase();
@@ -335,7 +335,7 @@ export class AuthService {
     }
   }
 
-  /** Xác thực email and correct (AuthService). */
+  /** Xác minh mã OTP của email mới, cập nhật địa chỉ email và kích hoạt tài khoản sang trạng thái `active`. */
   async verifyEmailAndCorrect(currentEmail: string, newEmail: string, code: string): Promise<void> {
     const normalizedCurrent = currentEmail.trim().toLowerCase();
     const normalizedNew = newEmail.trim().toLowerCase();
@@ -358,7 +358,7 @@ export class AuthService {
     await this.redis.deleteEmailVerificationCode(normalizedNew);
   }
 
-  /** Tính toán expiry from course (AuthService). */
+  /** Tính ngày hết hạn thẻ thư viện mặc định (31/12 năm cuối khóa) từ chuỗi niên khóa của sinh viên. */
   private calculateExpiryFromCourse(course: string | undefined): string {
     if (!course) return '2099-12-31';
     const rangeMatch = course.match(/(\d{4})\s*[-–]\s*(\d{4})/);
@@ -374,7 +374,7 @@ export class AuthService {
     return '2099-12-31';
   }
 
-  /** Xác thực token (AuthService). */
+  /** Giải mã và xác thực chữ ký JWT (access hoặc refresh token), trả về payload thông tin người dùng. */
   verifyToken(token: string, expectedType?: 'access' | 'refresh'): TokenPayload {
     const secret = expectedType === 'refresh' ? config.jwtRefreshSecret : config.jwtSecret;
     try {
@@ -394,7 +394,7 @@ export class AuthService {
     }
   }
 
-  /** Xây dựng auth response (AuthService). */
+  /** Tạo đối tượng phản hồi đăng nhập gồm access token, refresh token, thông tin công khai và cờ yêu cầu đổi mật khẩu. */
   private buildAuthResponse(user: User): AuthResponse {
     const payload: TokenPayload = {
       userId: user.id,
@@ -411,7 +411,7 @@ export class AuthService {
     };
   }
 
-  /** Sinh dữ liệu token (AuthService). */
+  /** Ký và sinh chuỗi JWT access hoặc refresh token với thời hạn cấu hình tương ứng. */
   private generateToken(payload: TokenPayload, type: 'access' | 'refresh'): string {
     const now = Math.floor(Date.now() / 1000);
     const exp =
@@ -435,7 +435,7 @@ export class AuthService {
     return jwt.sign(jwtPayload, secret);
   }
 
-  /** Xử lý tác vụ to public (AuthService). */
+  /** Chuyển đổi thực thể User sang DTO công khai, loại bỏ mật khẩu và dữ liệu nhạy cảm. */
   toPublic(user: User): UserPublicDto {
     const dto: UserPublicDto = {
       id: user.id,

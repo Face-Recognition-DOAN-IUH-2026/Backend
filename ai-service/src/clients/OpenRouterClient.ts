@@ -25,7 +25,7 @@ const analysisSchema = z.object({
 });
 
 
-/** Xử lý tác vụ throw open router error (OpenRouterClient). */
+/** Đọc nội dung lỗi từ phản hồi OpenRouter và ném ngoại lệ `HttpError` 502 kèm thông báo chẩn đoán theo mã trạng thái HTTP. */
 async function throwOpenRouterError(res: Response) {
   const detail = (await res.text()).slice(0, 300);
   if (res.status === 401) {
@@ -41,7 +41,7 @@ async function throwOpenRouterError(res: Response) {
 }
 
 export class OpenRouterClient {
-  /** Xử lý tác vụ analyze (OpenRouterClient). */
+  /** Gửi snapshot vận hành thư viện tới OpenRouter (hoặc chạy chế độ giả lập) để phân tích điểm vận hành và tối đa 5 nhận định có cấu trúc. */
   async analyze(snapshot: LibraryOperationsSnapshot): Promise<{ result: AiAnalysisResult; usage: any; latencyMs: number }> {
     if (config.ai.mockMode) return this.mockAnalyze(snapshot);
     if (!config.openRouter.apiKey) {
@@ -168,7 +168,7 @@ export class OpenRouterClient {
     return { answer: data.choices?.[0]?.message?.content || 'Không có câu trả lời.', model: config.openRouter.model };
   }
 
-  /** Xử lý tác vụ mock analyze (OpenRouterClient). */
+  /** Sinh dữ liệu phân tích vận hành giả lập dựa trên ngưỡng số lượng độc giả, sách quá hạn, ca trực và cảnh báo hệ thống. */
   private async mockAnalyze(snapshot: LibraryOperationsSnapshot) {
     const insights: AiAnalysisResult['insights'] = [];
     if (snapshot.active_patrons >= 20) {

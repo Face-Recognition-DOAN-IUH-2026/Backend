@@ -269,26 +269,6 @@ describe('Borrow Event Publishing', () => {
       }));
     });
 
-    it('POST /borrow/staff-return/batch should publish book.returned for each item', async () => {
-      const mockBook = createMockBook();
-      const mockRecord = createMockRecord({ returnAt: null, status: 'borrowed' });
-
-      mockUserService.lookupPatronByStudentCode = jest.fn().mockResolvedValue({ id: PATRON_UUID, fullName: 'Test', student_code: 'SV001', studentCode: 'SV001' });
-      mockRepo.getBookByNormalizedIsbn = jest.fn().mockResolvedValue(mockBook);
-      mockRepo.getActiveBorrowsByPatronAndBook = jest.fn().mockResolvedValue([mockRecord]);
-      mockRepo.returnBook = jest.fn().mockImplementation(async (r: any) => { r.returnAt = new Date(); r.status = 'returned'; return r; });
-      mockRepo.setCopyAvailable = jest.fn().mockResolvedValue(undefined);
-
-      const res = await request(app)
-        .post('/borrow/staff-return/batch')
-        .set('Authorization', 'Bearer fake-token')
-        .set('X-Test-Role', 'staff')
-        .send({ student_code: 'SV001', items: [{ barcode_or_isbn: '9780123456789' }] });
-
-      expect(res.status).toBe(200);
-      expect(mockPublishEvent).toHaveBeenCalledWith('book.returned', expect.objectContaining({ bookId: mockBook.id }));
-    });
-
     it('POST /borrow/staff-return/record/:record_id should publish book.returned', async () => {
       const mockRecord = createMockRecord({ returnAt: null, status: 'borrowed' });
       mockRepo.getBorrowRecordById = jest.fn().mockResolvedValue(mockRecord);

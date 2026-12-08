@@ -5,7 +5,7 @@ import { CircuitBreaker } from '../../../shared/utils/circuitBreaker';
 
 const circuit = new CircuitBreaker(5, 60_000);
 
-/** Lấy thông tin auth headers (AccessServiceClient). */
+/** Tạo header xác thực Bearer sử dụng service token nội bộ của borrow-service. */
 function getAuthHeaders() {
   return { 'Authorization': `Bearer ${getServiceToken('borrow-service', config.jwtSecret)}` };
 }
@@ -18,14 +18,14 @@ export interface PatronAccessStatus {
   isExpired: boolean;
 }
 
-/** Xử lý tác vụ sleep (AccessServiceClient). */
+/** Tạm dừng thực thi bất đồng bộ trong khoảng thời gian chỉ định (tính bằng mili-giây) để phục vụ cơ chế thử lại. */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 const TOUCH_COOLDOWN_MS = 5 * 60 * 1000; // 5 min — avoid DB churn on every in-library action
 
-/** Thiết lập access status (AccessServiceClient). */
+/** Gửi yêu cầu cập nhật trạng thái ra/vào thư viện (`inside` hoặc `outside`) của độc giả tới access-service. */
 export async function setAccessStatus(patronId: string, status: 'inside' | 'outside'): Promise<void> {
   await fetch(`${config.accessServiceUrl}/internal/access/patrons/${patronId}/status`, {
     method: 'POST',
@@ -50,13 +50,13 @@ export async function touchPatronPresence(patronId: string): Promise<void> {
   }
 }
 
-/** Xử lý tác vụ should touch presence (AccessServiceClient). */
+/** Kiểm tra xem đã quá thời gian chờ kể từ lần vào thư viện gần nhất hay chưa để quyết định làm mới trạng thái hiện diện của độc giả. */
 export function shouldTouchPresence(lastEntryAt: string | null | undefined, cooldownMs = TOUCH_COOLDOWN_MS): boolean {
   if (!lastEntryAt) return true;
   return Date.now() - new Date(lastEntryAt).getTime() > cooldownMs;
 }
 
-/** Lấy thông tin user status (AccessServiceClient). */
+/** Truy vấn trạng thái hiện diện hiện tại của độc giả từ user-service làm nguồn dự phòng khi access-service không khả dụng. */
 async function getUserStatus(patronId: string): Promise<string | null> {
   try {
     const res = await fetch(`${config.userServiceUrl}/internal/users/${encodeURIComponent(patronId)}`, {
@@ -71,7 +71,7 @@ async function getUserStatus(patronId: string): Promise<string | null> {
   }
 }
 
-/** Xử lý tác vụ apply expiry (AccessServiceClient). */
+/** Tính thời điểm hết hạn phiên vào thư viện dựa trên `maxEntryHours` và đánh dấu trạng thái hết hạn nếu đã quá giờ. */
 function applyExpiry(status: PatronAccessStatus): PatronAccessStatus {
   if (!status.inside || !status.lastEntryAt) return status;
 
@@ -97,7 +97,7 @@ function applyExpiry(status: PatronAccessStatus): PatronAccessStatus {
   };
 }
 
-/** Xây dựng from access service (AccessServiceClient). */
+/** Chuyển đổi dữ liệu phản hồi từ access-service thành đối tượng trạng thái hiện diện của độc giả kèm kiểm tra hết hạn. */
 function buildFromAccessService(data: any): PatronAccessStatus {
   const lastEntryAt = data.lastEntryAt || data.last_entry_at || null;
   const inside = (data.currentStatus || data.current_status) === 'inside';
@@ -111,7 +111,7 @@ function buildFromAccessService(data: any): PatronAccessStatus {
   });
 }
 
-/** Xây dựng from user service (AccessServiceClient). */
+/** Tạo đối tượng trạng thái hiện diện của độc giả dựa trên dữ liệu dự phòng từ user-service. */
 async function buildFromUserService(patronId: string): Promise<PatronAccessStatus> {
   const userStatus = await getUserStatus(patronId);
   if (userStatus === 'inside') {
@@ -132,7 +132,7 @@ async function buildFromUserService(patronId: string): Promise<PatronAccessStatu
   };
 }
 
-/** Lấy thông tin patron access status (AccessServiceClient). */
+/** Lấy trạng thái hiện diện của độc giả từ access-service (có circuit breaker và thử lại tối đa 4 lần), tự động dự phòng sang user-service khi lỗi. */
 export async function getPatronAccessStatus(patronId: string): Promise<PatronAccessStatus> {
   if (!circuit.canRequest()) {
     return buildFromUserService(patronId);
@@ -178,7 +178,7 @@ export async function getPatronAccessStatus(patronId: string): Promise<PatronAcc
   return buildFromUserService(patronId);
 }
 
-/** Lấy thông tin patron raw access status (AccessServiceClient). */
+/** Lấy trực tiếp trạng thái hiện diện của độc giả từ access-service kèm áp dụng thời hạn phiên, dự phòng sang user-service nếu lỗi hoặc không tìm thấy. */
 export async function getPatronRawAccessStatus(patronId: string): Promise<PatronAccessStatus> {
   if (!circuit.canRequest()) {
     return buildFromUserService(patronId);
@@ -232,7 +232,7 @@ export async function getPatronRawAccessStatus(patronId: string): Promise<Patron
   return buildFromUserService(patronId);
 }
 
-/** Kiểm tra trạng thái patron inside (AccessServiceClient). */
+/** Xác minh độc giả có đang ở trong thư viện và còn hạn phiên hay không; đồng bộ trạng thái sang access-service nếu cần hoặc ném lỗi 503 khi mất kết nối. */
 export async function isPatronInside(patronId: string): Promise<boolean> {
   if (!circuit.canRequest()) {
     const userStatus = await getUserStatus(patronId);

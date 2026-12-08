@@ -19,7 +19,7 @@ const SHIFTS_DATA = [
   { name: 'Ca cả ngày', startTime: '07:00', endTime: '21:00', minStaff: 2, maxStaff: 3 },
 ];
 
-/** Xử lý tác vụ seed (seed). */
+/** Khởi tạo dữ liệu mẫu cho các khu vực thư viện và ca trực nhân viên nếu chưa tồn tại. */
 async function seed() {
   try {
     await AppDataSource.initialize();

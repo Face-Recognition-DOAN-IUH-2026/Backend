@@ -39,7 +39,7 @@ class SessionStore {
     return this.sessions.get(id);
   }
 
-  /** Lấy thông tin owned (SessionStore). */
+  /** Lấy thông tin phiên chat theo ID nếu không bị giới hạn hoặc thuộc đúng mã độc giả sở hữu. */
   getOwned(id: string, patronId: string): ChatSession | undefined {
     const session = this.sessions.get(id);
     if (!session) return undefined;
@@ -47,7 +47,7 @@ class SessionStore {
     return session;
   }
 
-  /** Thêm mới message (SessionStore). */
+  /** Thêm một tin nhắn mới vào lịch sử hội thoại của phiên chat theo ID. */
   addMessage(id: string, message: ChatMessage): ChatSession | undefined {
     const session = this.sessions.get(id);
     if (!session) return undefined;
@@ -56,7 +56,7 @@ class SessionStore {
     return session;
   }
 
-  /** Thiết lập confirmation (SessionStore). */
+  /** Cập nhật hoặc xóa trạng thái chờ xác nhận thao tác nhạy cảm của phiên chat. */
   setConfirmation(id: string, confirmation: PendingConfirmation | undefined): ChatSession | undefined {
     const session = this.sessions.get(id);
     if (!session) return undefined;

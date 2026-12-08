@@ -16,18 +16,18 @@ export class DeviceTokenService {
     return repo().save(entity);
   }
 
-  /** Xử lý tác vụ unregister (DeviceTokenService). */
+  /** Hủy đăng ký token thiết bị khỏi cơ sở dữ liệu và trả về true nếu có bản ghi bị xóa. */
   async unregister(token: string): Promise<boolean> {
     const result = await repo().delete({ token });
     return (result.affected ?? 0) > 0;
   }
 
-  /** Lấy thông tin tokens by user (DeviceTokenService). */
+  /** Lấy danh sách toàn bộ token thiết bị đã đăng ký của một người dùng. */
   async getTokensByUser(userId: string): Promise<DeviceToken[]> {
     return repo().find({ where: { userId } });
   }
 
-  /** Xóa by user id (DeviceTokenService). */
+  /** Xóa toàn bộ token thiết bị của một người dùng và trả về số lượng bản ghi đã xóa. */
   async deleteByUserId(userId: string): Promise<number> {
     const result = await repo().delete({ userId });
     return result.affected ?? 0;

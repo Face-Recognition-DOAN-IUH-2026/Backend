@@ -85,7 +85,7 @@ const LIBRARY_DOMAIN_KEYWORDS = [
   'iuh',
 ];
 
-/** Kiểm tra trạng thái conversational or tool intent (evidenceGate). */
+/** Kiểm tra xem câu truy vấn có phải lời chào xã giao ngắn hoặc mang ý định gọi công cụ tra cứu trực tiếp hay không. */
 export function isConversationalOrToolIntent(query: string): boolean {
   const trimmed = query.trim();
   if (!trimmed) return true;
@@ -103,13 +103,13 @@ export function isConversationalOrToolIntent(query: string): boolean {
   return TOOL_INTENT_KEYWORDS.some((kw) => folded.includes(kw));
 }
 
-/** Kiểm tra trạng thái library domain query (evidenceGate). */
+/** Kiểm tra xem câu truy vấn có chứa từ khóa thuộc phạm vi nghiệp vụ thư viện IUH hay không. */
 export function isLibraryDomainQuery(query: string): boolean {
   const folded = foldVietnamese(query).toLowerCase();
   return LIBRARY_DOMAIN_KEYWORDS.some((kw) => folded.includes(kw));
 }
 
-/** Tính toán lexical coverage (evidenceGate). */
+/** Tính tỷ lệ từ khóa có nghĩa trong câu truy vấn xuất hiện trong tập tài liệu RAG được truy xuất. */
 function computeLexicalCoverage(query: string, docs: RetrievedDocument[]): number {
   const tokens = tokenizeVietnamese(query, true);
   const queryTokens = tokens.length > 0 ? tokens : tokenizeVietnamese(query, false);
@@ -127,7 +127,7 @@ function computeLexicalCoverage(query: string, docs: RetrievedDocument[]): numbe
   return hits / queryTokens.length;
 }
 
-/** Xây dựng abstain message (evidenceGate). */
+/** Tạo thông báo từ chối trả lời bằng tiếng Việt phù hợp khi câu hỏi ngoài phạm vi hoặc thiếu bằng chứng đáng tin cậy. */
 export function buildAbstainMessage(verdict: EvidenceVerdict): string {
   switch (verdict) {
     case 'OUT_OF_SCOPE':

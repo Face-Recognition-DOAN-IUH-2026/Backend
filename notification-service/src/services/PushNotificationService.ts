@@ -4,7 +4,7 @@ import { deviceTokenService } from './DeviceTokenService';
 export class PushNotificationService {
   private expo = new Expo();
 
-  /** Gửi to user (PushNotificationService). */
+  /** Gửi thông báo đẩy qua Expo tới các thiết bị hợp lệ của một người dùng và tự động hủy đăng ký token không còn tồn tại. */
   async sendToUser(userId: string, notification: { title: string; body: string; data?: Record<string, any> }): Promise<void> {
     try {
       const tokens = await deviceTokenService.getTokensByUser(userId);
@@ -42,7 +42,7 @@ export class PushNotificationService {
     }
   }
 
-  /** Gửi bulk (PushNotificationService). */
+  /** Gửi thông báo đẩy hàng loạt tới danh sách người dùng theo từng lô và dọn dẹp các Expo token không hợp lệ. */
   async sendBulk(userIds: string[], notification: { title: string; body: string; data?: Record<string, any> }): Promise<void> {
     try {
       // Chunk DB queries to avoid exhausting the connection pool

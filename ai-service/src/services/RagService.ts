@@ -21,7 +21,7 @@ export interface StoredUploadedDoc extends RAGDocumentSummary {
   targetRoles: Array<'patron' | 'staff' | 'admin'>;
 }
 
-/** Phân giải ai service root (RagService). */
+/** Tìm thư mục gốc của `ai-service` bằng cách dò ngược lên tối đa 6 cấp tìm `package.json`. */
 function resolveAiServiceRoot(): string {
   let dir = __dirname;
   for (let i = 0; i < 6; i++) {
@@ -37,13 +37,13 @@ function resolveAiServiceRoot(): string {
 
 const UPLOADED_KB_DIR = path.join(resolveAiServiceRoot(), 'data', 'uploaded-kb');
 
-/** Xử lý tác vụ doc storage file path (RagService). */
+/** Tạo đường dẫn tệp JSON lưu trữ cục bộ cho tài liệu tải lên dựa trên mã băm SHA-256 của tên nguồn. */
 function docStorageFilePath(source: string): string {
   const hash = createHash('sha256').update(source).digest('hex').slice(0, 24);
   return path.join(UPLOADED_KB_DIR, `${hash}.json`);
 }
 
-/** Xử lý tác vụ decode xml entities (RagService). */
+/** Giải mã các thực thể XML/HTML (như `&amp;`, `&lt;`, mã ký tự thập phân/thập lục phân) về văn bản thuần. */
 function decodeXmlEntities(xmlText: string): string {
   return xmlText
     .replace(/&amp;/g, '&')
@@ -55,7 +55,7 @@ function decodeXmlEntities(xmlText: string): string {
     .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => String.fromCodePoint(parseInt(hex, 16)));
 }
 
-/** Xử lý tác vụ extract entry from zip (RagService). */
+/** Đọc và giải nén một tệp mục tiêu bên trong bộ đệm ZIP, hỗ trợ cả Central Directory và quét tuần tự. */
 function extractEntryFromZip(buffer: Buffer, targetFileName: string): Buffer | null {
   // 1. Parse Central Directory via End of Central Directory record (handles streaming data descriptors too)
   const minEocdOffset = Math.max(0, buffer.length - 65557);
@@ -119,7 +119,7 @@ function extractEntryFromZip(buffer: Buffer, targetFileName: string): Buffer | n
   return null;
 }
 
-/** Xử lý tác vụ extract docx text (RagService). */
+/** Trích xuất nội dung văn bản thuần từ tệp DOCX thông qua `word/document.xml`. */
 export function extractDocxText(buffer: Buffer): string {
   const xmlBuffer = extractEntryFromZip(buffer, 'word/document.xml');
   if (!xmlBuffer) {
@@ -143,7 +143,7 @@ export function extractDocxText(buffer: Buffer): string {
     .trim();
 }
 
-/** Kiểm tra sự tồn tại control binary garbage (RagService). */
+/** Kiểm tra xem chuỗi trích xuất có chứa byte null hoặc tỷ lệ ký tự điều khiển bất thường (dữ liệu nhị phân hỏng) hay không. */
 function hasControlBinaryGarbage(text: string): boolean {
   if (!text) return false;
   if (text.includes('\x00')) return true;
@@ -162,7 +162,7 @@ export class RagService {
   private uploadedCache = new Map<string, StoredUploadedDoc>();
   private cacheLoadedFromDisk = false;
 
-  /** Nạp dữ liệu persisted docs (RagService). */
+  /** Đọc các tài liệu đã tải lên từ thư mục lưu trữ trên đĩa vào bộ nhớ đệm, chỉ đọc một lần khi khởi tạo. */
   private loadPersistedDocs(): StoredUploadedDoc[] {
     if (!this.cacheLoadedFromDisk) {
       this.cacheLoadedFromDisk = true;
@@ -188,7 +188,7 @@ export class RagService {
     return Array.from(this.uploadedCache.values());
   }
 
-  /** Xử lý tác vụ persist uploaded doc (RagService). */
+  /** Lưu tài liệu vừa tải lên vào bộ nhớ đệm và ghi xuống đĩa dưới dạng JSON để phục hồi khi khởi động lại. */
   private persistUploadedDoc(doc: StoredUploadedDoc): void {
     this.uploadedCache.set(doc.source, doc);
     try {
@@ -199,7 +199,7 @@ export class RagService {
     }
   }
 
-  /** Xóa bỏ persisted doc (RagService). */
+  /** Xóa tài liệu tải lên khỏi bộ nhớ đệm và xóa tệp JSON tương ứng trên đĩa. */
   private removePersistedDoc(source: string): void {
     this.uploadedCache.delete(source);
     try {
@@ -212,12 +212,12 @@ export class RagService {
     }
   }
 
-  /** Lấy thông tin uploaded docs (RagService). */
+  /** Trả về danh sách toàn bộ tài liệu do Admin tải lên đang được lưu giữ. */
   getUploadedDocs(): StoredUploadedDoc[] {
     return this.loadPersistedDocs();
   }
 
-  /** Xử lý tác vụ extract text (RagService). */
+  /** Trích xuất văn bản thuần từ tệp tải lên; hỗ trợ PDF, DOCX, TXT/MD và từ chối định dạng `.doc` cũ hoặc tệp nhị phân hỏng. */
   async extractText(file: { originalname: string; buffer: Buffer; mimetype?: string }): Promise<string> {
     const ext = path.extname(file.originalname).toLowerCase();
     const isPdfMagic = file.buffer.length >= 5 && file.buffer.subarray(0, 5).toString('ascii') === '%PDF-';
@@ -287,7 +287,7 @@ export class RagService {
     return decoded;
   }
 
-  /** Xóa document from chroma (RagService). */
+  /** Xóa toàn bộ chunk của một tài liệu theo tên nguồn khỏi cả ba collection ChromaDB là `patron`, `staff` và `admin`. */
   private async deleteDocumentFromChroma(source: string): Promise<void> {
     const roles: Array<'patron' | 'staff' | 'admin'> = ['patron', 'staff', 'admin'];
 
@@ -314,7 +314,7 @@ export class RagService {
     }
   }
 
-  /** Tải lên document (RagService). */
+  /** Trích xuất nội dung, phân đoạn, lưu đĩa và lập chỉ mục tài liệu mới vào các collection ChromaDB theo phạm vi người xem. */
   async uploadDocument(
     file: { originalname: string; buffer: Buffer; mimetype?: string; size: number },
     audience: 'public' | 'staff_only' = 'public',
@@ -451,7 +451,7 @@ export class RagService {
     }
   }
 
-  /** Xử lý tác vụ rehydrate uploaded documents (RagService). */
+  /** Nạp lại toàn bộ tài liệu đã lưu trên đĩa vào các collection ChromaDB sau khi hệ thống đặt lại chỉ mục. */
   async rehydrateUploadedDocuments(): Promise<number> {
     const docs = this.loadPersistedDocs();
     let totalChunks = 0;
@@ -488,7 +488,7 @@ export class RagService {
     return docs.length;
   }
 
-  /** Liệt kê danh sách documents (RagService). */
+  /** Tổng hợp danh sách tài liệu hiện có trong cơ sở tri thức từ collection `admin` và bộ nhớ đệm trên đĩa. */
   async listDocuments(): Promise<RAGDocumentSummary[]> {
     const docMap = new Map<string, RAGDocumentSummary>();
 
@@ -539,7 +539,7 @@ export class RagService {
     return Array.from(docMap.values());
   }
 
-  /** Xóa document (RagService). */
+  /** Xóa hoàn toàn một tài liệu khỏi ChromaDB và bộ nhớ lưu trữ cục bộ trên đĩa. */
   async deleteDocument(source: string): Promise<{ deleted: boolean; source: string }> {
     await this.deleteDocumentFromChroma(source);
     this.removePersistedDoc(source);

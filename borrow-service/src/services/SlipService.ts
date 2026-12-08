@@ -17,7 +17,7 @@ import { patronSummary } from '../utils/patron';
 // findCopyByBarcode (utils/barcode) retries with the canonical 3-digit sequence.
 
 // A book cover label carries the ISBN-13 while the DB may store the ISBN-10 (or vice versa).
-/** Tìm kiếm book by isbn (SlipService). */
+/** Tìm đầu sách theo ISBN, tự động thử chuyển đổi qua lại giữa ISBN-10 và ISBN-13 nếu lần đầu không khớp. */
 async function findBookByIsbn(repo: BorrowRepository, isbn: string) {
   let book = await repo.getBookByIsbn(isbn);
   if (!book) {
@@ -27,7 +27,7 @@ async function findBookByIsbn(repo: BorrowRepository, isbn: string) {
   return book;
 }
 
-/** Xử lý tác vụ lookup book and copy (SlipService). */
+/** Tra cứu đầu sách và bản sao khả dụng từ mã vạch hoặc ISBN quét được, kèm gợi ý bản sao gần nhất nếu không khớp. */
 async function lookupBookAndCopy(repo: BorrowRepository, barcode: string, isbn?: string) {
   const scan = sanitizeBarcode(barcode || '');
   const isbnClean = sanitizeBarcode(isbn || '');
@@ -100,12 +100,12 @@ async function lookupBookAndCopy(repo: BorrowRepository, barcode: string, isbn?:
 export class SlipService {
   private repo: BorrowRepository;
 
-  /** Khởi tạo instance SlipService. */
+  /** Khởi tạo dịch vụ quản lý phiếu mượn với repository mượn/trả mặc định. */
   constructor() {
     this.repo = new BorrowRepository();
   }
 
-  /** Xử lý tác vụ lookup (SlipService). */
+  /** Kiểm tra điều kiện mượn của độc giả và từng cuốn sách được quét trước khi lập phiếu mượn. */
   async lookup(patronId: string, items: Array<{ barcode: string; isbn?: string }>, isStaff: boolean = false) {
     const patron = await lookupPatronById(patronId);
     if (!patron) throw new HttpError(404, 'Không tìm thấy độc giả');
@@ -230,7 +230,7 @@ export class SlipService {
     };
   }
 
-  /** Xử lý tác vụ confirm (SlipService). */
+  /** Xác nhận lập phiếu mượn cho danh sách bản sao đã kiểm tra, cập nhật trạng thái bản sao và phát sự kiện mượn sách. */
   async confirm(patronId: string, items: Array<{ barcode: string; isbn?: string; book_id: string; copy_id: string }>, userId?: string | null, userEmail?: string | null, note?: string | null) {
     const patron = await lookupPatronById(patronId);
     if (!patron) throw new HttpError(404, 'Không tìm thấy độc giả');
@@ -338,7 +338,7 @@ export class SlipService {
     };
   }
 
-  /** Tạo mới trong SlipService. */
+  /** Tạo trực tiếp phiếu mượn từ danh sách mã vạch/ISBN sau khi kiểm tra điều kiện độc giả và giới hạn mượn. */
   async create(patronId: string, items: Array<{ barcode: string; isbn?: string }>, userId?: string | null, userEmail?: string | null, note?: string | null, isStaff: boolean = false) {
     const patron = await lookupPatronById(patronId);
     if (!patron) throw new HttpError(404, 'Không tìm thấy độc giả');

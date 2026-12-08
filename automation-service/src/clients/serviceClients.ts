@@ -12,7 +12,7 @@ interface RequestOptions {
 
 const circuits = new Map<string, CircuitBreaker>();
 
-/** Lấy thông tin circuit (serviceClients). */
+/** Lấy hoặc khởi tạo instance CircuitBreaker riêng cho từng service đích với ngưỡng 5 lỗi và thời gian hồi phục 60 giây. */
 function getCircuit(serviceName: string): CircuitBreaker {
   if (!circuits.has(serviceName)) {
     circuits.set(serviceName, new CircuitBreaker(5, 60_000));
@@ -20,13 +20,13 @@ function getCircuit(serviceName: string): CircuitBreaker {
   return circuits.get(serviceName)!;
 }
 
-/** Xử lý tác vụ service name from url (serviceClients). */
+/** Trích xuất tên service từ URL nội bộ để định danh circuit breaker tương ứng. */
 function serviceNameFromUrl(url: string): string {
   const match = url.match(/https?:\/\/([^.]+)/);
   return match ? match[1] : 'unknown';
 }
 
-/** Xử lý tác vụ request (serviceClients). */
+/** Gửi HTTP request nội bộ có gắn service token, kiểm soát timeout và bảo vệ qua CircuitBreaker theo từng service. */
 async function request(url: string, options: RequestOptions = {}): Promise<any> {
   const { method = 'GET', body, timeout = 5000 } = options;
 
@@ -71,7 +71,7 @@ async function request(url: string, options: RequestOptions = {}): Promise<any> 
 }
 
 export const notificationClient = {
-  /** Tạo mới notification (serviceClients). */
+  /** Gửi thông báo đơn lẻ cho một người dùng qua RabbitMQ, tự động fallback sang gọi HTTP tới notification-service nếu AMQP lỗi. */
   async createNotification(input: {
     userId: string;
     type: string;
@@ -101,7 +101,7 @@ export const notificationClient = {
     });
   },
 
-  /** Tạo mới bulk notifications (serviceClients). */
+  /** Gửi hàng loạt thông báo qua RabbitMQ cho nhiều người dùng, tự động fallback sang API HTTP bulk nếu publish thất bại. */
   async createBulkNotifications(
     notifications: Array<{
       userId: string;
@@ -140,44 +140,44 @@ export const notificationClient = {
 };
 
 export const borrowClient = {
-  /** Lấy thông tin overdue borrows (serviceClients). */
+  /** Lấy danh sách các lượt mượn sách đang quá hạn từ borrow-service. */
   async getOverdueBorrows() {
     return request(`${config.services.borrowService}/borrow/internal/overdue`);
   },
 
-  /** Lấy thông tin due soon borrows (serviceClients). */
+  /** Lấy danh sách các lượt mượn sắp đến hạn trả trong số ngày cấu hình trước từ borrow-service. */
   async getDueSoonBorrows(daysBefore = 3) {
     return request(`${config.services.borrowService}/borrow/internal/due-soon?days_before=${daysBefore}`);
   },
 
-  /** Lấy thông tin active borrowers (serviceClients). */
+  /** Lấy danh sách độc giả hiện đang có sách mượn chưa trả từ borrow-service. */
   async getActiveBorrowers() {
     return request(`${config.services.borrowService}/borrow/internal/active-borrowers`);
   },
 
-  /** Lấy thông tin books (serviceClients). */
+  /** Lấy danh sách đầu sách có phân trang từ borrow-service theo skip và limit. */
   async getBooks(skip = 0, limit = 100) {
     return request(`${config.services.borrowService}/borrow/books?skip=${skip}&limit=${limit}`);
   },
 
-  /** Lấy thông tin expired waitlist (serviceClients). */
+  /** Lấy danh sách các lượt giữ chỗ hàng chờ đã quá số giờ quy định mà chưa đến nhận sách. */
   async getExpiredWaitlist(hours: number) {
     return request(`${config.services.borrowService}/borrow/internal/waitlist/expired?hours=${hours}`);
   },
 
-  /** Xử lý tác vụ advance waitlist (serviceClients). */
+  /** Chuyển lượt giữ chỗ hàng chờ sang độc giả tiếp theo trong danh sách khi lượt hiện tại hết hạn. */
   async advanceWaitlist(id: string) {
     return request(`${config.services.borrowService}/borrow/internal/waitlist/advance/${id}`, {
       method: 'POST',
     });
   },
 
-  /** Lấy thông tin waitlist by book (serviceClients). */
+  /** Lấy danh sách độc giả đang nằm trong hàng chờ của một đầu sách theo bookId. */
   async getWaitlistByBook(bookId: string) {
     return request(`${config.services.borrowService}/borrow/internal/book/${bookId}/waitlist`);
   },
 
-  /** Xử lý tác vụ batch notify waitlist (serviceClients). */
+  /** Đánh dấu hàng loạt bản ghi hàng chờ đã được gửi thông báo có sách sẵn sàng. */
   async batchNotifyWaitlist(ids: string[]) {
     return request(`${config.services.borrowService}/borrow/internal/waitlist/batch-notify`, {
       method: 'PATCH',
@@ -187,22 +187,22 @@ export const borrowClient = {
 };
 
 export const scheduleClient = {
-  /** Lấy thông tin today assignments (serviceClients). */
+  /** Lấy danh sách phân công ca trực trong ngày hôm nay từ schedule-service. */
   async getTodayAssignments() {
     return request(`${config.services.scheduleService}/internal/today`);
   },
 
-  /** Lấy thông tin upcoming assignments (serviceClients). */
+  /** Lấy danh sách phân công ca trực sắp tới trong khoảng thời gian từ from đến to. */
   async getUpcomingAssignments(from: string, to: string) {
     return request(`${config.services.scheduleService}/internal/upcoming?from=${from}&to=${to}`);
   },
 
-  /** Lấy thông tin attendance (serviceClients). */
+  /** Lấy thông tin điểm danh của một lịch phân công ca trực theo scheduleId. */
   async getAttendance(scheduleId: string) {
     return request(`${config.services.scheduleService}/schedules/assignments/${scheduleId}/attendance`);
   },
 
-  /** Xử lý tác vụ auto checkout (serviceClients). */
+  /** Kích hoạt tác vụ tự động check-out các ca trực quá giờ trên schedule-service. */
   async autoCheckout(timeout = 30000) {
     return request(`${config.services.scheduleService}/schedules/internal/auto-checkout`, {
       method: 'POST',
@@ -212,22 +212,22 @@ export const scheduleClient = {
 };
 
 export const accessClient = {
-  /** Lấy thông tin stats (serviceClients). */
+  /** Lấy thống kê ra vào thư viện trong ngày từ access-service. */
   async getStats() {
     return request(`${config.services.accessService}/internal/access/stats`);
   },
 
-  /** Lấy thông tin active patrons (serviceClients). */
+  /** Lấy danh sách độc giả hiện đang có mặt bên trong thư viện từ access-service. */
   async getActivePatrons() {
     return request(`${config.services.accessService}/internal/access/active`);
   },
 
-  /** Lấy thông tin access logs (serviceClients). */
+  /** Truy vấn nhật ký ra vào thư viện từ thời điểm dateFrom với giới hạn số bản ghi. */
   async getAccessLogs(dateFrom: string, limit = 200) {
     return request(`${config.services.accessService}/access/logs?dateFrom=${dateFrom}&limit=${limit}`);
   },
 
-  /** Xử lý tác vụ force exit patron (serviceClients). */
+  /** Buộc ghi nhận lượt ra khỏi thư viện cho một độc giả đang kẹt trạng thái ở bên trong. */
   async forceExitPatron(patronId: string) {
     return request(`${config.services.accessService}/internal/access/force-exit`, {
       method: 'POST',
@@ -235,7 +235,7 @@ export const accessClient = {
     });
   },
 
-  /** Dọn dẹp expired pending (serviceClients). */
+  /** Dọn dẹp các phiên nhận diện đang ở trạng thái chờ quá số giây quy định trên access-service. */
   async cleanupExpiredPending(seconds: number = 30) {
     return request(`${config.services.accessService}/internal/access/cleanup-expired-pending`, {
       method: 'POST',
@@ -243,7 +243,7 @@ export const accessClient = {
     });
   },
 
-  /** Xử lý tác vụ rollup recognition (serviceClients). */
+  /** Tổng hợp dữ liệu thống kê nhận diện khuôn mặt theo ngày chỉ định trên access-service. */
   async rollupRecognition(date: string) {
     return request(`${config.services.accessService}/internal/access/rollup-recognition`, {
       method: 'POST',
@@ -253,12 +253,12 @@ export const accessClient = {
 };
 
 export const userClient = {
-  /** Lấy thông tin user (serviceClients). */
+  /** Lấy thông tin chi tiết của một người dùng theo ID từ user-service. */
   async getUser(id: string) {
     return request(`${config.services.userService}/internal/users/${id}`);
   },
 
-  /** Lấy thông tin users (serviceClients). */
+  /** Lấy thông tin hàng loạt người dùng theo danh sách ID từ user-service, trả về object rỗng nếu danh sách trống. */
   async getUsers(ids: string[]): Promise<Record<string, any>> {
     if (ids.length === 0) return {};
     return request(`${config.services.userService}/internal/users/batch`, {
@@ -267,19 +267,19 @@ export const userClient = {
     });
   },
 
-  /** Lấy thông tin users by role (serviceClients). */
+  /** Lấy danh sách người dùng theo vai trò từ user-service. */
   async getUsersByRole(role: string) {
     return request(`${config.services.userService}/internal/users?role=${role}`);
   },
 
-  /** Lấy thông tin expiring memberships (serviceClients). */
+  /** Lấy danh sách tài khoản sắp hết hạn thẻ thư viện trong vòng số ngày chỉ định. */
   async getExpiringMemberships(days: number) {
     return request(`${config.services.userService}/internal/users/expiring-membership?days=${days}`);
   },
 };
 
 export const emailClient = {
-  /** Gửi overdue email (serviceClients). */
+  /** Gửi email nhắc sách quá hạn (kèm tiền phạt nếu có) qua RabbitMQ hoặc fallback HTTP tới notification-service. */
   async sendOverdueEmail(toEmail: string, bookTitle: string, daysOverdue: number, fineAmount?: number) {
     try {
       const published = await amqpClient.publish('notification.send', {
@@ -300,7 +300,7 @@ export const emailClient = {
     });
   },
 
-  /** Gửi fine email (serviceClients). */
+  /** Gửi email thông báo phát sinh tiền phạt quá hạn qua RabbitMQ hoặc fallback HTTP tới notification-service. */
   async sendFineEmail(toEmail: string, bookTitle: string, fineAmount: number, daysOverdue: number) {
     try {
       const published = await amqpClient.publish('notification.send', {
@@ -321,7 +321,7 @@ export const emailClient = {
     });
   },
 
-  /** Gửi membership expiry email (serviceClients). */
+  /** Gửi email nhắc sắp hết hạn thẻ thư viện qua RabbitMQ hoặc fallback HTTP tới notification-service. */
   async sendMembershipExpiryEmail(toEmail: string, expiryDate: string) {
     try {
       const published = await amqpClient.publish('notification.send', {

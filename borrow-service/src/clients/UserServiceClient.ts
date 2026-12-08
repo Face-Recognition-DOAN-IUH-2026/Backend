@@ -18,7 +18,7 @@ export interface PatronSummary {
   current_status?: string | null;
 }
 
-/** Xử lý tác vụ request (UserServiceClient). */
+/** Gửi HTTP request nội bộ tới user-service kèm Bearer token, circuit breaker và timeout 5 giây; ném HttpError 503 khi dịch vụ lỗi hoặc không thể kết nối. */
 async function request(path: string, init?: RequestInit) {
   if (!circuit.canRequest()) {
     throw new HttpError(503, 'user-service is temporarily unavailable');
@@ -45,7 +45,7 @@ async function request(path: string, init?: RequestInit) {
   }
 }
 
-/** Xử lý tác vụ lookup patron by student code (UserServiceClient). */
+/** Chuẩn hóa mã sinh viên (hỗ trợ bóc tách mã thẻ động dạng `IUH-<MSSV>-<số>`) và tra cứu thông tin độc giả qua user-service. */
 export async function lookupPatronByStudentCode(studentCode: string): Promise<PatronSummary> {
   let normalized = studentCode.trim();
   const dynamicMatch = normalized.match(/^IUH-([A-Za-z0-9]+)-\d+$/i);
@@ -60,7 +60,7 @@ export async function lookupPatronByStudentCode(studentCode: string): Promise<Pa
   return data.patron;
 }
 
-/** Xử lý tác vụ lookup patron by id (UserServiceClient). */
+/** Tra cứu thông tin độc giả theo ID từ user-service, trả về null nếu không tìm thấy (404) hoặc ném lỗi 503 khi dịch vụ gặp sự cố. */
 export async function lookupPatronById(id: string): Promise<PatronSummary | null> {
   const res = await request(`/internal/users/${encodeURIComponent(id)}`);
   if (res.status === 404) return null;
@@ -68,7 +68,7 @@ export async function lookupPatronById(id: string): Promise<PatronSummary | null
   return res.json() as Promise<PatronSummary>;
 }
 
-/** Xử lý tác vụ lookup patrons by ids (UserServiceClient). */
+/** Tra cứu hàng loạt thông tin độc giả theo danh sách ID từ user-service và trả về Map ánh xạ từ ID sang thông tin độc giả. */
 export async function lookupPatronsByIds(ids: string[]): Promise<Map<string, PatronSummary>> {
   if (ids.length === 0) return new Map();
   const res = await request('/internal/users/batch', {
@@ -81,7 +81,7 @@ export async function lookupPatronsByIds(ids: string[]): Promise<Map<string, Pat
   return new Map(Object.entries(data));
 }
 
-/** Xử lý tác vụ suspend card auto fine (UserServiceClient). */
+/** Gọi user-service tạm khóa thẻ thư viện của độc giả tự động do phạt quá hạn kèm lý do tương ứng. */
 export async function suspendCardAutoFine(id: string, reason: string): Promise<any> {
   const res = await request(`/internal/patrons/${encodeURIComponent(id)}/card/suspend-auto-fine`, {
     method: 'POST',
@@ -92,7 +92,7 @@ export async function suspendCardAutoFine(id: string, reason: string): Promise<a
   return res.json();
 }
 
-/** Xử lý tác vụ activate card auto fine (UserServiceClient). */
+/** Gọi user-service kích hoạt lại thẻ thư viện của độc giả sau khi hoàn tất xử lý phạt tự động. */
 export async function activateCardAutoFine(id: string): Promise<any> {
   const res = await request(`/internal/patrons/${encodeURIComponent(id)}/card/activate-auto-fine`, {
     method: 'POST',

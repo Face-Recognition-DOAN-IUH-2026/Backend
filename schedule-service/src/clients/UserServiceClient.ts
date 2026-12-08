@@ -24,7 +24,7 @@ const CACHE_TTL_MS = 60_000; // 60 seconds
 export class UserServiceClient {
   private cache = new Map<string, CacheEntry<any>>();
 
-  /** Lấy thông tin from cache (UserServiceClient). */
+  /** Đọc dữ liệu từ bộ nhớ đệm cục bộ theo khóa và tự động xóa nếu mục lưu trữ đã quá hạn TTL. */
   private getFromCache<T>(key: string): T | undefined {
     const entry = this.cache.get(key);
     if (!entry) return undefined;
@@ -35,7 +35,7 @@ export class UserServiceClient {
     return entry.data as T;
   }
 
-  /** Thiết lập in cache (UserServiceClient). */
+  /** Lưu dữ liệu vào bộ nhớ đệm cục bộ kèm thời gian hết hạn TTL mặc định 60 giây. */
   private setInCache<T>(key: string, data: T, ttlMs = CACHE_TTL_MS): void {
     this.cache.set(key, {
       data,
@@ -43,7 +43,7 @@ export class UserServiceClient {
     });
   }
 
-  /** Lấy thông tin json (UserServiceClient). */
+  /** Gửi yêu cầu HTTP GET tới user-service kèm token nội bộ, áp dụng cache, circuit breaker và retry khi gặp lỗi tạm thời. */
   private async getJson<T>(path: string): Promise<T> {
     const cached = this.getFromCache<T>(path);
     if (cached !== undefined) {
@@ -93,12 +93,12 @@ export class UserServiceClient {
     }
   }
 
-  /** Lấy thông tin staff (UserServiceClient). */
+  /** Lấy thông tin chi tiết một nhân viên từ user-service theo ID, trả về null nếu không tìm thấy. */
   async getStaff(id: string): Promise<StaffUser | null> {
     return this.getJson<StaffUser | null>(`/internal/users/${id}`);
   }
 
-  /** Liệt kê danh sách staff (UserServiceClient). */
+  /** Lấy danh sách nhân viên (tất cả hoặc lọc theo tập ID), ưu tiên phục vụ từ cache và cập nhật cache từng nhân viên. */
   async listStaff(ids?: string[]): Promise<StaffUser[]> {
     // If we have cached the full list of staff, serve any ids query directly from cache
     const fullStaffList = this.getFromCache<StaffUser[]>('/internal/staff');
@@ -116,7 +116,7 @@ export class UserServiceClient {
     return result;
   }
 
-  /** Middleware kiểm tra quyền active staff (UserServiceClient). */
+  /** Xác thực người dùng theo ID là nhân viên đang hoạt động (không phải patron/user), ném NotFoundError nếu không hợp lệ. */
   async requireActiveStaff(id: string): Promise<StaffUser> {
     const user = await this.getStaff(id);
     if (!user || ['patron', 'user'].includes((user.role || '').toLowerCase()) || user.status !== 'active') {

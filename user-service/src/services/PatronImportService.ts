@@ -47,7 +47,7 @@ export interface ImportExecuteResult {
   errors: ImportErrorItem[];
 }
 
-/** Chuẩn hóa header (PatronImportService). */
+/** Chuẩn hóa tiêu đề cột Excel (bỏ dấu tiếng Việt, chuyển chữ thường và xóa khoảng trắng thừa) để ánh xạ cột linh hoạt. */
 function normalizeHeader(val: unknown): string {
   if (val === null || val === undefined) return '';
   return String(val)
@@ -59,7 +59,7 @@ function normalizeHeader(val: unknown): string {
     .replace(/Đ/g, 'd');
 }
 
-/** Chuẩn hóa string (PatronImportService). */
+/** Chuyển giá trị ô Excel bất kỳ sang chuỗi đã cắt khoảng trắng hai đầu, trả về chuỗi rỗng nếu null/undefined. */
 function normalizeString(val: unknown): string {
   if (val === null || val === undefined) return '';
   return String(val).trim();
@@ -90,7 +90,7 @@ function mapDbError(err: any, fallbackCode: string): { code: string; message: st
 }
 
 export class PatronImportService {
-  /** Khởi tạo instance PatronImportService. */
+  /** Khởi tạo dịch vụ nhập độc giả từ Excel với repository độc giả và repository người dùng. */
   constructor(
     private patronRepo: PatronRepository,
     private userRepo: Repository<User>,

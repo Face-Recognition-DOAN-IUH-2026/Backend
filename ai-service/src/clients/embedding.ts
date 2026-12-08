@@ -45,7 +45,7 @@ export function tokenizeVietnamese(text: string, filterStopWords: boolean = true
   return tokens;
 }
 
-/** Xử lý tác vụ fnv1a hash (embedding). */
+/** Tính giá trị băm 32-bit FNV-1a cho chuỗi đặc trưng với hạt giống cho trước để ánh xạ vào vector nhúng. */
 function fnv1aHash(str: string, seed: number): number {
   let hash = (2166136261 ^ seed) >>> 0;
   for (let i = 0; i < str.length; i++) {
@@ -55,7 +55,7 @@ function fnv1aHash(str: string, seed: number): number {
   return hash;
 }
 
-/** Thêm mới weighted feature (embedding). */
+/** Chiếu một đặc trưng văn bản vào 4 vị trí xác định trong vector nhúng kèm trọng số có dấu theo kỹ thuật CountSketch. */
 function addWeightedFeature(vec: number[], feature: string, weight: number): void {
   // Project each feature across 4 deterministic bins with signed +/- weights (CountSketch)
   for (let probe = 0; probe < 4; probe++) {
@@ -66,7 +66,7 @@ function addWeightedFeature(vec: number[], feature: string, weight: number): voi
   }
 }
 
-/** Xử lý tác vụ text to embedding (embedding). */
+/** Chuyển đổi văn bản tiếng Việt thành vector nhúng chuẩn hóa 384 chiều dựa trên unigram, bigram và dạng không dấu. */
 export function textToEmbedding(text: string): number[] {
   const embedding = new Array<number>(DIMENSION).fill(0);
   const tokens = tokenizeVietnamese(text, true);
