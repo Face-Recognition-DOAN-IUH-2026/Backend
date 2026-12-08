@@ -90,7 +90,7 @@ def _get_service_auth_headers() -> dict:
     return get_auth_headers(
         service_name="face-recognition-service",
         scopes=["users:read", "users:write", "access:read", "access:write"],
-        secret=settings.jwt_access_secret,
+        secret=settings.service_jwt_secret or settings.jwt_access_secret,
     )
 
 def _call_user_service(method: str, path: str, camera_id: str = "unknown", **kwargs) -> dict | None:
@@ -107,6 +107,7 @@ def _call_user_service(method: str, path: str, camera_id: str = "unknown", **kwa
             if resp.status_code == 200:
                 breaker.record_success()
                 return resp.json()
+            logger.warning("user-service returned %s for %s %s: %s", resp.status_code, method, path, resp.text[:200])
         return None
     except Exception as exc:
         breaker.record_failure()

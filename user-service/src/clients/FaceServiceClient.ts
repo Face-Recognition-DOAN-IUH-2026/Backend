@@ -22,7 +22,7 @@ export class FaceServiceClient {
       const response = await axios.get(
         `${this.baseUrl}/internal/face/${userId}/status`,
         {
-          headers: { 'Authorization': `Bearer ${getServiceToken('user-service', config.jwtSecret)}` },
+          headers: { 'Authorization': `Bearer ${getServiceToken('user-service', config.serviceJwtSecret)}` },
           timeout: 5000,
         }
       );
@@ -48,7 +48,7 @@ export class FaceServiceClient {
         `${this.baseUrl}/patrons/internal/batch-status`,
         { user_ids: userIds },
         {
-          headers: { 'Authorization': `Bearer ${getServiceToken('user-service', config.jwtSecret)}` },
+          headers: { 'Authorization': `Bearer ${getServiceToken('user-service', config.serviceJwtSecret)}` },
           timeout: 10000,
         }
       );
