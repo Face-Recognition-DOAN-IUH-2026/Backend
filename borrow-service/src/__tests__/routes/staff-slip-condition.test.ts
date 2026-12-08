@@ -89,7 +89,7 @@ describe('POST /borrow/staff/slip/confirm — copy condition gate', () => {
     mockRepo.books.find = jest.fn().mockResolvedValue([book]);
 
     const res = await request(createApp())
-      .post('/borrow/staff/slip/confirm')
+      .post('/borrow/slip/confirm')
       .set(authHeaders)
       .send({
         patron_id: PATRON_UUID,
@@ -153,7 +153,7 @@ describe('POST /borrow/staff/slip/create — copy condition gate', () => {
     mockRepo.getBookById = jest.fn().mockResolvedValue(book);
 
     const res = await request(createApp())
-      .post('/borrow/staff/slip/create')
+      .post('/borrow/slip/create')
       .set(authHeaders)
       .send({ patron_id: PATRON_UUID, items: [{ barcode: copy.barcode }] });
     return { res, copy };

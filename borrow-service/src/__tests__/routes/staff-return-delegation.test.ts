@@ -191,6 +191,7 @@ describe('POST /borrow/return', () => {
   });
 });
 
+/* [DISABLED - Mobile Staff only]
 describe('POST /borrow/return/by-patron', () => {
   it('uses return_method staff_mobile and writes the condition back', async () => {
     const { book, copy, record } = primePatronReturn();
@@ -227,6 +228,7 @@ describe('POST /borrow/return/by-patron', () => {
     expect(mockRepo.returnBook).not.toHaveBeenCalled();
   });
 });
+*/
 
 describe('POST /borrow/return/record/:record_id', () => {
   it('uses return_method staff_web and writes the condition back', async () => {

@@ -38,8 +38,8 @@ async function getOrCreateBookAndCopy(repo: BorrowRepository, barcode: string, i
   return null;
 }
 
-// POST /staff/slip/lookup
-router.post(['/slip/lookup', '/staff/slip/lookup'], requireRole(['admin', 'staff']), async (req: AuthRequest, res, next) => {
+// POST /slip/lookup (đã đóng alias /staff/slip/lookup của Mobile)
+router.post('/slip/lookup', requireRole(['admin', 'staff']), async (req: AuthRequest, res, next) => {
   try {
     const body = z.object({
       patron_id: z.string().min(1),
@@ -58,8 +58,8 @@ router.post(['/slip/lookup', '/staff/slip/lookup'], requireRole(['admin', 'staff
   }
 });
 
-// POST /staff/slip/confirm
-router.post(['/slip/confirm', '/staff/slip/confirm'], requireDynamicPermission('borrows', 'create'), async (req: AuthRequest, res, next) => {
+// POST /slip/confirm (đã đóng alias /staff/slip/confirm của Mobile)
+router.post('/slip/confirm', requireDynamicPermission('borrows', 'create'), async (req: AuthRequest, res, next) => {
   try {
     const body = z.object({
       patron_id: z.string().min(1),
@@ -175,8 +175,8 @@ router.post(['/slip/confirm', '/staff/slip/confirm'], requireDynamicPermission('
   }
 });
 
-// POST /staff/slip/create
-router.post(['/slip/create', '/staff/slip/create'], requireDynamicPermission('borrows', 'create'), async (req: AuthRequest, res, next) => {
+// POST /slip/create (đã đóng alias /staff/slip/create của Mobile)
+router.post('/slip/create', requireDynamicPermission('borrows', 'create'), async (req: AuthRequest, res, next) => {
   try {
     const body = z.object({
       patron_id: z.string().min(1),
@@ -300,8 +300,8 @@ router.post(['/slip/create', '/staff/slip/create'], requireDynamicPermission('bo
   }
 });
 
-// POST /staff-return
-router.post(['/return', '/staff-return'], requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
+// POST /return (đã đóng alias /staff-return của Mobile)
+router.post('/return', requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
   try {
     const body = z.object({
       barcode: z.string().min(1),
@@ -320,6 +320,7 @@ router.post(['/return', '/staff-return'], requireDynamicPermission('borrows', 'u
   }
 });
 
+/* [DISABLED - Mobile Staff only] Đóng route trả sách theo patron của Mobile
 // POST /staff-return/by-patron
 router.post(['/return/by-patron', '/staff-return/by-patron'], requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
   try {
@@ -345,9 +346,10 @@ router.post(['/return/by-patron', '/staff-return/by-patron'], requireDynamicPerm
     next(error);
   }
 });
+*/
 
-// POST /staff-return/record/:record_id
-router.post(['/return/record/:record_id', '/staff-return/record/:record_id'], requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
+// POST /return/record/:record_id (đã đóng alias /staff-return/record/:record_id của Mobile)
+router.post('/return/record/:record_id', requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
   try {
     const body = z.object({
       note: z.string().nullable().optional(),
