@@ -32,17 +32,6 @@ export class PatronRepository extends UserRepository {
       .getManyAndCount();
   }
 
-  /** Lấy danh sách độc giả đang hoạt động và hiện có mặt bên trong thư viện. */
-  async getActivePatrons(): Promise<User[]> {
-    return this.repo
-      .createQueryBuilder('user')
-      .select(USER_SELECT_COLUMNS)
-      .where('user.role = :role', { role: 'patron' })
-      .andWhere('user.currentStatus = :currentStatus', { currentStatus: 'inside' })
-      .andWhere('user.status = :status', { status: 'active' })
-      .getMany();
-  }
-
   /** Đếm tổng số độc giả có tài khoản đang ở trạng thái hoạt động `active`. */
   async countActivePatrons(): Promise<number> {
     return this.repo.count({ where: { role: 'patron', status: 'active' } });

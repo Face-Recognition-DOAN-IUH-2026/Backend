@@ -13,7 +13,6 @@ import { CircuitBreaker } from '../../../shared/utils/circuitBreaker';
 import { retryWithBackoff } from '../../../shared/utils/retryWithBackoff';
 import axios from 'axios';
 import { config } from '../config';
-import { accessServiceClient } from '../clients/AccessServiceClient';
 import { faceServiceClient } from '../clients/FaceServiceClient';
 import { permissionService } from './PermissionService';
 
@@ -115,31 +114,6 @@ export class UserService {
     const cloudinarySvc = new CloudinaryService();
     await cloudinarySvc.deleteAvatar(userId);
     await this.userRepo.update(userId, { avatarUrl: null });
-  }
-
-  /** Cập nhật trạng thái ra/vào thư viện (`inside`/`outside`) của người dùng và đồng bộ sang access-service. */
-  async updateAccessStatus(
-    id: string,
-    currentStatus: 'inside' | 'outside',
-    cameraId?: string | null,
-  ): Promise<any> {
-    const user = await this.userRepo.findById(id);
-    if (!user) throw new NotFoundError('User not found');
-
-    try {
-      await accessServiceClient.setPatronStatus(id, currentStatus, cameraId || undefined);
-    } catch (err) {
-      console.error('[UserService] Failed to sync status to access-service:', err);
-    }
-
-    const updates: any = { currentStatus };
-    if (currentStatus === 'inside') {
-      updates.lastEntryAt = new Date();
-      updates.lastEntryCamera = cameraId ?? null;
-    }
-
-    const updated = await this.userRepo.update(id, updates);
-    return this.getUserById(updated!.id);
   }
 
   /** Xóa người dùng trong transaction (xóa mềm với độc giả đang hoạt động, xóa cứng với nhân viên hoặc tài khoản đã xóa) và phát sự kiện. */

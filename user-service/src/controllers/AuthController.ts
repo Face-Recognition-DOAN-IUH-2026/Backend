@@ -174,66 +174,6 @@ export class AuthController {
       res.status(error.statusCode || 400).json({ error: error.message });
     }
   }
-
-  /** Kiểm tra email và mã xác thực từ request để hoàn tất kích hoạt/xác minh email người dùng. */
-  async verifyEmail(req: Request, res: Response) {
-    try {
-      const { email, code } = req.body;
-      if (!email || !code) {
-        res.status(400).json({ error: 'Email va ma xac thuc la bat buoc' });
-        return;
-      }
-      await authService.verifyEmail(email, code);
-      res.json({ message: 'Xác thực email thành công' });
-    } catch (error: any) {
-      res.status(error.statusCode || 400).json({ error: error.message });
-    }
-  }
-
-  /** Kiểm tra email đầu vào và gửi lại mã xác thực email mới cho người dùng. */
-  async resendVerification(req: Request, res: Response) {
-    try {
-      const { email } = req.body;
-      if (!email) {
-        res.status(400).json({ error: 'Email la bat buoc' });
-        return;
-      }
-      await authService.resendVerificationEmail(email);
-      res.json({ message: 'Da gui ma xac thuc moi' });
-    } catch (error: any) {
-      res.status(error.statusCode || 400).json({ error: error.message });
-    }
-  }
-
-  /** Tiếp nhận yêu cầu đổi email khi nhập sai lúc đăng ký và gửi mã OTP đến địa chỉ email mới. */
-  async requestEmailCorrection(req: Request, res: Response) {
-    try {
-      const { current_email, new_email } = req.body;
-      if (!current_email || !new_email) {
-        res.status(400).json({ error: 'current_email va new_email la bat buoc' });
-        return;
-      }
-      await authService.requestEmailCorrection(current_email, new_email);
-      res.json({ message: 'Da gui ma OTP den email moi' });
-    } catch (error: any) {
-      res.status(error.statusCode || 400).json({ error: error.message });
-    }
-  }
-
-  /** Xác thực mã OTP của email mới để cập nhật địa chỉ email và đánh dấu đã xác minh tài khoản. */
-  async verifyEmailCorrection(req: Request, res: Response) {
-    try {
-      const { current_email, new_email, code } = req.body;
-      if (!current_email || !new_email || !code) {
-        res.status(400).json({ error: 'current_email, new_email, va code la bat buoc' });
-        return;
-      }
-      await authService.verifyEmailAndCorrect(current_email, new_email, code);
-      res.json({ message: 'Đổi email và xác thực thành công' });
-    } catch (error: any) {
-      res.status(error.statusCode || 400).json({ error: error.message });
-    }
-  }
 }
 
 export const authController = new AuthController();

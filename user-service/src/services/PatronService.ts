@@ -270,12 +270,6 @@ export class PatronService {
     return { totalPatrons, activePatrons, todayEntries, todayExits };
   }
 
-  /** Lấy danh sách các độc giả đang có mặt trong thư viện kèm trạng thái đăng ký khuôn mặt. */
-  async getActivePatrons(): Promise<PatronPublicDto[]> {
-    const patrons = await this.patronRepo.getActivePatrons();
-    return await this.batchPopulateFaceStatus(patrons);
-  }
-
   /** Tạm khóa thẻ độc giả kèm lý do; báo lỗi nếu thẻ đã bị khóa trước đó. */
   async suspendCard(id: string, reason: string): Promise<PatronPublicDto> {
     const patron = await this.patronRepo.findById(id);
@@ -340,20 +334,6 @@ export class PatronService {
     }
 
     return { status: patron.status, activated: false };
-  }
-
-  /** Đánh dấu thẻ độc giả bị mất và gán mã thẻ mới có hậu tố thời gian để vô hiệu hóa thẻ cũ. */
-  async reportLostCard(id: string): Promise<PatronPublicDto> {
-    const patron = await this.patronRepo.findById(id);
-    if (!patron) throw new NotFoundError('Patron not found');
-
-    const newCardNumber = `THV-${patron.studentCode}-LOST-${Date.now()}`;
-    const updated = await this.patronRepo.update(id, {
-      status: 'lost',
-      cardNumber: newCardNumber,
-    });
-
-    return await this.toPatronPublic(updated!);
   }
 
   /** Nạp hàng loạt trạng thái đăng ký khuôn mặt cho danh sách độc giả và chuyển đổi sang DTO công khai. */

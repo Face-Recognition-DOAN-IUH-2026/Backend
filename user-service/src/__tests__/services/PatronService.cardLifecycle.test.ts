@@ -104,23 +104,6 @@ describe('PatronService - Card Lifecycle', () => {
       }));
     });
 
-    it('should mark card as lost and generate new card number', async () => {
-      patronRepo.findById.mockResolvedValue(mockPatron as any);
-      patronRepo.update.mockImplementation(async (id, data) => ({
-        ...mockPatron,
-        ...data,
-      }) as any);
-
-      const result = await patronService.reportLostCard('1');
-
-      expect(result).toBeDefined();
-      expect(result.status).toBe('lost');
-      expect(result.cardNumber).not.toBe(mockPatron.cardNumber);
-      expect(patronRepo.update).toHaveBeenCalledWith('1', expect.objectContaining({
-        status: 'lost',
-      }));
-    });
-
     it('should not suspend already suspended card', async () => {
       const suspendedPatron = { ...mockPatron, status: 'suspended' };
       patronRepo.findById.mockResolvedValue(suspendedPatron as any);
