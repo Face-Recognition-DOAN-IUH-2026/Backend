@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.dependencies import require_internal_key_or_staff
-from api.routers import auth, camera, diagnostics, face, kiosk, ocr, patrons, tasks, users
+from api.routers import auth, camera, diagnostics, face, kiosk, patrons, tasks, users
 from infra.config import settings
 
 logger = logging.getLogger(__name__)
@@ -164,7 +164,6 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(face.router)
-    app.include_router(ocr.router)
     app.include_router(tasks.router)
     app.include_router(users.router)
     app.include_router(patrons.router)

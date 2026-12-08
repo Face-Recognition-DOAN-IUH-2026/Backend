@@ -3,7 +3,6 @@ require('reflect-metadata');
 jest.mock('./src/clients/AccessServiceClient');
 jest.mock('./src/clients/UserServiceClient');
 jest.mock('./src/clients/GoogleBooksClient');
-jest.mock('./src/clients/OpenLibraryClient');
 
 jest.mock('./src/data-source', () => ({
   AppDataSource: {

@@ -57,13 +57,6 @@ jest.mock('../../clients/TTSClient', () => ({
   })),
 }));
 
-const mockTranscribeAudio = jest.fn().mockResolvedValue({ transcript: 'sach react' });
-jest.mock('../../clients/ASRClient', () => ({
-  ASRClient: jest.fn().mockImplementation(() => ({
-    transcribeAudio: (...args: any[]) => mockTranscribeAudio(...args),
-  })),
-}));
-
 const mockSearchBooks = jest.fn().mockResolvedValue({ success: true, data: [{ title: 'React Docs' }] });
 jest.mock('../../tools/registry', () => {
   const actual = jest.requireActual('../../tools/registry');
@@ -134,7 +127,6 @@ describe('POST /ai/companion/stream (SSE route)', () => {
     mockGetMemoriesForPatron.mockResolvedValue({});
     mockConsolidateNewMemories.mockResolvedValue(undefined);
     mockSynthesizeSpeech.mockResolvedValue({ audioBase64: 'mock-audio', visemes: [], durationMs: 400 });
-    mockTranscribeAudio.mockResolvedValue({ transcript: 'sach react' });
     // Default: legacy non-stream completion (the pre-streaming contract).
     mockCreateChatCompletion.mockResolvedValue('Thu vien mo cua tu 8h den 21h.');
     // Default: new streaming contract.
@@ -150,7 +142,7 @@ describe('POST /ai/companion/stream (SSE route)', () => {
     expect(mockCreateChatCompletion).not.toHaveBeenCalled();
   });
 
-  it('returns 400 when neither message nor audioBase64 is provided', async () => {
+  it('returns 400 when message is missing', async () => {
     const res = await request(app)
       .post('/ai/companion/stream')
       .set('Authorization', `Bearer ${signToken('patron-123')}`)
@@ -205,41 +197,6 @@ describe('POST /ai/companion/stream (SSE route)', () => {
     expect(assistant[0].content).toBe('Thu vien mo cua tu 8h den 21h.');
     expect(assistant[0].content).not.toContain('Thu Thu vien');
     expect(assistant[0].content).not.toContain('vien Thu vien');
-  });
-
-  it('keeps the [Voice] transcript prefix in front of the streamed answer and persists it once', async () => {
-    mockStreamChatCompletion.mockImplementation(() =>
-      gen([...deltas('Toi tim thay '), done('Toi tim thay sach.')]),
-    );
-    mockCreateChatCompletion.mockResolvedValue('Toi tim thay sach.');
-
-    const res = await request(app)
-      .post('/ai/companion/stream')
-      .set('Authorization', `Bearer ${signToken('patron-123')}`)
-      .send({ message: '', audioBase64: Buffer.from('fake-audio').toString('base64') });
-
-    expect(res.status).toBe(200);
-    expect(mockTranscribeAudio).toHaveBeenCalled();
-
-    const events = parseSse(res.text);
-    const types = events.map((e) => e.type);
-
-    // The voice transcript arrives first as a non-final text chunk, then the answer streams.
-    expect(types).toContain('text');
-    expect(types.indexOf('text')).toBeLessThan(types.lastIndexOf('text'));
-    expect(
-      events
-        .filter((e) => e.type === 'text_delta')
-        .map((e) => e.data.content)
-        .join(''),
-    ).toContain('Toi tim thay ');
-
-    const sessionId = events.find((e) => e.type === 'companion_done').data.sessionId;
-    const assistant = sessionStore.get(sessionId)!.messages.filter((m) => m.role === 'assistant');
-
-    expect(assistant).toHaveLength(1);
-    expect(assistant[0].content).toBe('[Voice] sach reactToi tim thay sach.');
-    expect(assistant[0].content).not.toContain('Toi tim thay sach.Toi tim thay sach.');
   });
 
   it('streams a native tool call round-trip without leaking tool JSON as visible text', async () => {
