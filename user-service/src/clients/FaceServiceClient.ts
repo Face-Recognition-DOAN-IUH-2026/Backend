@@ -7,11 +7,13 @@ export class FaceServiceClient {
   private baseUrl: string;
   private circuitBreaker: CircuitBreaker;
 
+  /** Khởi tạo instance FaceServiceClient. */
   constructor() {
     this.baseUrl = config.faceRecognitionServiceUrl || 'http://face-recognition-service:5000';
     this.circuitBreaker = new CircuitBreaker(3, 30_000);
   }
 
+  /** Kiểm tra enrollment (FaceServiceClient). */
   async checkEnrollment(userId: string): Promise<boolean> {
     if (!this.circuitBreaker.canRequest()) {
       return false;
@@ -33,6 +35,7 @@ export class FaceServiceClient {
     }
   }
 
+  /** Kiểm tra enrollment batch (FaceServiceClient). */
   async checkEnrollmentBatch(userIds: string[]): Promise<Record<string, boolean>> {
     if (userIds.length === 0) return {};
     if (!this.circuitBreaker.canRequest()) {

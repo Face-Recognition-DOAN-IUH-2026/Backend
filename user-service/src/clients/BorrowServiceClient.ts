@@ -9,6 +9,7 @@ interface ActiveBorrowsResponse {
 
 export const borrowCircuit = new CircuitBreaker(3, 30_000);
 
+/** Kiểm tra active borrows (BorrowServiceClient). */
 export async function checkActiveBorrows(patronId: string): Promise<ActiveBorrowsResponse> {
   if (!borrowCircuit.canRequest()) {
     throw new Error('Borrow-service temporarily unavailable');

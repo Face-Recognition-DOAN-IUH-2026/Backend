@@ -35,6 +35,7 @@ USER_SERVICE = settings.user_service_url
 
 
 def _internal_headers() -> dict[str, str]:
+    """Tạo header JWT nội bộ với quyền đọc độc giả để gọi user-service."""
     return get_auth_headers(
         service_name="face-recognition-service",
         scopes=["patrons:read"],
@@ -43,29 +44,35 @@ def _internal_headers() -> dict[str, str]:
 
 
 def _camel_to_snake(name: str) -> str:
+    """Chuyển tên khóa từ dạng camelCase sang snake_case."""
     import re
     s1 = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
 
 
 def _convert_keys(obj: dict) -> dict:
+    """Chuyển toàn bộ khóa của dictionary sang snake_case."""
     return {_camel_to_snake(k): v for k, v in obj.items()}
 
 
 def _snake_to_camel(name: str) -> str:
+    """Chuyển tên khóa từ dạng snake_case sang camelCase."""
     import re
     return re.sub(r'_([a-z])', lambda m: m.group(1).upper(), name)
 
 
 def _to_camel_case(obj: dict) -> dict:
+    """Chuyển toàn bộ khóa của dictionary sang camelCase."""
     return {_snake_to_camel(k): v for k, v in obj.items()}
 
 
 def _required_date(value: object, fallback: str = "2099-12-31") -> object:
+    """Trả về giá trị ngày hợp lệ hoặc ngày mặc định nếu bị rỗng."""
     return value or fallback
 
 
 async def _proxy_to_user_service(method: str, path: str, body: dict | None = None) -> dict:
+    """Chuyển tiếp HTTP request tới user-service và chuẩn hóa lỗi trả về."""
     client = get_http_client()
     headers = _internal_headers()
     resp = await client.request(method, f"{USER_SERVICE}{path}", json=body, headers=headers)
@@ -82,10 +89,12 @@ async def _proxy_to_user_service(method: str, path: str, body: dict | None = Non
 
 
 async def _get_user_summary(user_id: uuid.UUID) -> dict:
+    """Lấy thông tin tóm tắt độc giả từ user-service theo user_id."""
     return await _proxy_to_user_service("GET", f"/internal/users/{user_id}")
 
 
 async def _patron_to_public(user_data: dict, db: AsyncSession) -> PatronPublic:
+    """Ánh xạ dữ liệu user-service sang PatronPublic kèm trạng thái has_face."""
     repo = PatronRepository(db)
     if "id" not in user_data:
         raise HTTPException(status_code=502, detail="User service returned no ID")
@@ -121,6 +130,7 @@ async def _patron_to_public(user_data: dict, db: AsyncSession) -> PatronPublic:
 async def login_patron(
     body: PatronLoginRequest,
 ):
+    """Đăng nhập độc giả thông qua user-service và trả về access_token."""
     result = await _proxy_to_user_service("POST", "/patrons/login", body.model_dump())
     user_data = result.get("patron", result.get("user", {}))
     return PatronAuthResponse(
@@ -139,6 +149,7 @@ async def search_patrons(
     db: AsyncSession = Depends(get_db_session),
     _=Depends(get_current_user),
 ):
+    """Tìm kiếm danh sách độc giả phân trang kèm trạng thái đã đăng ký khuôn mặt."""
     result = await _proxy_to_user_service(
         "GET", f"/internal/patrons/search?q={q or ''}&status={status or ''}&skip={skip}&limit={limit}"
     )
@@ -156,6 +167,7 @@ async def lookup_patron(
     db: AsyncSession = Depends(get_db_session),
     _auth: None = Depends(require_internal_key_or_staff),
 ):
+    """Tra cứu độc giả theo mã sinh viên hoặc mã thẻ kèm cờ has_face."""
     repo = PatronRepository(db)
     params = {}
     if student_code:
@@ -179,6 +191,7 @@ async def check_batch_enrollment_status(
     body: BatchEnrollmentStatusRequest,
     db: AsyncSession = Depends(get_db_session),
 ):
+    """Kiểm tra hàng loạt trạng thái đăng ký khuôn mặt từ PostgreSQL và Milvus."""
     user_ids = body.user_ids
     statuses: dict[str, bool] = {uid: False for uid in user_ids}
     if not user_ids:
@@ -225,6 +238,7 @@ async def get_patron(
     db: AsyncSession = Depends(get_db_session),
     _=Depends(get_current_user),
 ):
+    """Lấy thông tin chi tiết một độc giả theo patron_id."""
     result = await _proxy_to_user_service("GET", f"/internal/patrons/{patron_id}")
     return await _patron_to_public(result, db)
 
@@ -235,6 +249,7 @@ async def create_patron(
     db: AsyncSession = Depends(get_db_session),
     _=Depends(get_current_user),
 ):
+    """Tạo hồ sơ độc giả mới thông qua user-service."""
     body_dict = body.model_dump()
     body_dict["membership_expiry"] = str(body_dict["membership_expiry"])
     if body_dict.get("issue_date"):
@@ -250,6 +265,7 @@ async def update_patron(
     db: AsyncSession = Depends(get_db_session),
     _=Depends(get_current_user),
 ):
+    """Cập nhật thông tin độc giả thông qua user-service."""
     body_dict = body.model_dump(mode='json', exclude_none=True)
     if body_dict.get("membership_expiry"):
         body_dict["membership_expiry"] = str(body_dict["membership_expiry"])
@@ -264,6 +280,7 @@ async def delete_patron(
     patron_id: uuid.UUID,
     _=Depends(get_current_user),
 ):
+    """Xóa độc giả theo patron_id thông qua user-service."""
     return await _proxy_to_user_service("DELETE", f"/internal/patrons/{patron_id}")
 
 
@@ -278,6 +295,7 @@ async def enroll_patron_face_batch(
     db: AsyncSession = Depends(get_db_session),
     _=Depends(get_current_user),
 ):
+    """Nhận 4 ảnh khuôn mặt của độc giả, lưu tạm vào MinIO và đẩy Celery xử lý."""
     repo = PatronRepository(db)
     await _get_user_summary(patron_id)
 
@@ -309,6 +327,7 @@ async def enroll_patron_face_batch(
 async def enroll_patron_face_legacy(
     patron_id: uuid.UUID,
 ):
+    """Endpoint cũ đã ngưng hỗ trợ (HTTP 410); chuyển sang dùng /enroll-batch."""
     raise HTTPException(
         status_code=410,
         detail="Single-image enrollment is deprecated. Use /enroll-batch with 4 angles (frontal, right, left, down).",

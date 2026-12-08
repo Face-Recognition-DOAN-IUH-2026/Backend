@@ -11,9 +11,11 @@ from infra.models import PatronFaceModel
 
 class PatronRepository:
     def __init__(self, db: AsyncSession):
+        """Khởi tạo repository truy vấn bảng patron_faces trên PostgreSQL."""
         self.db = db
 
     async def get_active_face(self, user_id: uuid.UUID) -> Optional[PatronFaceModel]:
+        """Lấy một bản ghi khuôn mặt đang hoạt động đầu tiên của độc giả."""
         result = await self.db.execute(
             select(PatronFaceModel).where(
                 PatronFaceModel.patron_id == user_id,
@@ -25,6 +27,7 @@ class PatronRepository:
         return result.scalar_one_or_none()
 
     async def get_active_faces(self, user_id: uuid.UUID) -> list[PatronFaceModel]:
+        """Lấy toàn bộ bản ghi khuôn mặt đang hoạt động (các góc) của độc giả."""
         result = await self.db.execute(
             select(PatronFaceModel).where(
                 PatronFaceModel.patron_id == user_id,
@@ -35,6 +38,7 @@ class PatronRepository:
         return list(result.scalars().all())
 
     async def get_face_by_angle(self, user_id: uuid.UUID, angle: str) -> Optional[PatronFaceModel]:
+        """Tìm bản ghi khuôn mặt đang hoạt động theo đúng góc chụp."""
         result = await self.db.execute(
             select(PatronFaceModel).where(
                 PatronFaceModel.patron_id == user_id,
@@ -51,6 +55,7 @@ class PatronRepository:
         milvus_id: Optional[str] = None,
         image_url: Optional[str] = None,
     ) -> PatronFaceModel:
+        """Thêm bản ghi khuôn mặt mới vào session (flush ngay để lấy ID)."""
         face = PatronFaceModel(
             id=uuid.uuid4(),
             patron_id=user_id,

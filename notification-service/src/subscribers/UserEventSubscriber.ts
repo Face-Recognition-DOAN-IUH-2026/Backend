@@ -13,10 +13,12 @@ interface UserDeletedMessage {
   signature: string;
 }
 
+/** Xử lý tác vụ sign payload (UserEventSubscriber). */
 function signPayload(payload: object, secret: string): string {
   return crypto.createHmac('sha256', secret).update(JSON.stringify(payload)).digest('hex');
 }
 
+/** Xác thực signature (UserEventSubscriber). */
 function verifySignature(msg: UserDeletedMessage): boolean {
   const { signature, ...rest } = msg;
   const expected = signPayload(rest, config.serviceJwtSecret);
@@ -27,6 +29,7 @@ function verifySignature(msg: UserDeletedMessage): boolean {
   }
 }
 
+/** Khởi chạy user event subscriber (UserEventSubscriber). */
 export async function startUserEventSubscriber(): Promise<void> {
   try {
     await amqpClient.connect();

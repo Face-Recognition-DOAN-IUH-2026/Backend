@@ -9,10 +9,12 @@ export interface TTSResult {
 export class TTSClient {
   private mockMode: boolean;
 
+  /** Khởi tạo instance TTSClient. */
   constructor() {
     this.mockMode = config.tts?.provider === 'mock' || !config.tts?.apiKey;
   }
 
+  /** Xử lý tác vụ synthesize speech (TTSClient). */
   async synthesizeSpeech(text: string): Promise<TTSResult> {
     if (this.mockMode) {
       return this.mockSynthesize(text);
@@ -21,6 +23,7 @@ export class TTSClient {
     return this.realSynthesize(text);
   }
 
+  /** Xử lý tác vụ mock synthesize (TTSClient). */
   private async mockSynthesize(text: string): Promise<TTSResult> {
     const durationMs = Math.max(500, text.length * 100);
     const visemes = this.generateMockVisemes(text, durationMs);
@@ -33,12 +36,14 @@ export class TTSClient {
     };
   }
 
+  /** Xử lý tác vụ real synthesize (TTSClient). */
   private async realSynthesize(text: string): Promise<TTSResult> {
     // TODO: Implement real TTS integration (Azure TTS, ElevenLabs, or NVIDIA NIM TTS)
     // For now, fall back to mock
     return this.mockSynthesize(text);
   }
 
+  /** Sinh dữ liệu mock visemes (TTSClient). */
   private generateMockVisemes(text: string, durationMs: number): Array<{ time: number; value: number }> {
     const visemes: Array<{ time: number; value: number }> = [];
     const syllableCount = Math.max(1, Math.ceil(text.length / 3));
@@ -54,6 +59,7 @@ export class TTSClient {
     return visemes;
   }
 
+  /** Sinh dữ liệu mock audio (TTSClient). */
   private generateMockAudio(durationMs: number): string {
     // Generate a simple sine wave as mock audio (WAV format)
     const sampleRate = 22050;

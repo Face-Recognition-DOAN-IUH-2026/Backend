@@ -2,6 +2,7 @@ import axios from 'axios';
 import { config } from '../config';
 import { getServiceToken } from '../../../shared/auth';
 
+/** Lấy thông tin internal headers (tools). */
 function getInternalHeaders() {
   return {
     'Authorization': `Bearer ${getServiceToken('ai-service', config.serviceJwtSecret)}`,
@@ -15,6 +16,7 @@ export interface ToolResult {
   error?: string;
 }
 
+/** Xử lý tác vụ safe get (tools). */
 async function safeGet<T>(url: string): Promise<ToolResult> {
   try {
     const response = await axios.get<T>(url, {
@@ -32,21 +34,25 @@ async function safeGet<T>(url: string): Promise<ToolResult> {
 
 // ==================== Base tool functions (shared) ====================
 
+/** Tìm kiếm books (tools). */
 export async function searchBooks(query: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/books/search?query=${encodeURIComponent(query)}`;
   return safeGet<any>(url);
 }
 
+/** Lấy thông tin shelf location (tools). */
 export async function getShelfLocation(bookId: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/shelves?book_id=${encodeURIComponent(bookId)}`;
   return safeGet<any>(url);
 }
 
+/** Xử lý tác vụ lookup book (tools). */
 export async function lookupBook(isbnOrQuery: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/books/lookup?isbn=${encodeURIComponent(isbnOrQuery)}`;
   return safeGet<any>(url);
 }
 
+/** Lấy thông tin library hours (tools). */
 export async function getLibraryHours(): Promise<ToolResult> {
   const url = `${config.scheduleServiceUrl}/schedules/internal/library-hours`;
   const result = await safeGet<any>(url);
@@ -100,16 +106,19 @@ export async function getLibraryHours(): Promise<ToolResult> {
 
 // ==================== Patron data — server-scoped (safe for patron tools) ====================
 
+/** Lấy thông tin my patron info (tools). */
 export async function getMyPatronInfo(userId: string): Promise<ToolResult> {
   const url = `${config.userServiceUrl}/internal/patrons/${encodeURIComponent(userId)}`;
   return safeGet<any>(url);
 }
 
+/** Lấy thông tin my borrows (tools). */
 export async function getMyBorrows(userId: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patron/${encodeURIComponent(userId)}`;
   return safeGet<any>(url);
 }
 
+/** Lấy thông tin my history (tools). */
 export async function getMyHistory(userId: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patrons/id/${encodeURIComponent(userId)}/history`;
   return safeGet<any>(url);
@@ -117,16 +126,19 @@ export async function getMyHistory(userId: string): Promise<ToolResult> {
 
 // ==================== Staff/Admin patron lookup (takes ID from AI, server validates) ====================
 
+/** Lấy thông tin patron info by id (tools). */
 export async function getPatronInfoById(id: string): Promise<ToolResult> {
   const url = `${config.userServiceUrl}/internal/patrons/${encodeURIComponent(id)}`;
   return safeGet<any>(url);
 }
 
+/** Lấy thông tin patron borrows by id (tools). */
 export async function getPatronBorrowsById(id: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patron/${encodeURIComponent(id)}`;
   return safeGet<any>(url);
 }
 
+/** Lấy thông tin patron history by id (tools). */
 export async function getPatronHistoryById(id: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patrons/id/${encodeURIComponent(id)}/history`;
   return safeGet<any>(url);
@@ -134,11 +146,13 @@ export async function getPatronHistoryById(id: string): Promise<ToolResult> {
 
 // ==================== Staff/Admin admin tools ====================
 
+/** Lấy thông tin overdue borrows (tools). */
 export async function getOverdueBorrows(): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/overdue`;
   return safeGet<any>(url);
 }
 
+/** Lấy thông tin schedule today (tools). */
 export async function getScheduleToday(staffId?: string): Promise<ToolResult> {
   const url = staffId
     ? `${config.scheduleServiceUrl}/schedules/internal/today?staffId=${encodeURIComponent(staffId)}`
@@ -164,6 +178,7 @@ export async function getScheduleToday(staffId?: string): Promise<ToolResult> {
   return result;
 }
 
+/** Xử lý tác vụ recommend books (tools). */
 export async function recommendBooks(userId: string): Promise<ToolResult> {
   const url = `${config.borrowServiceUrl}/borrow/internal/patrons/id/${encodeURIComponent(userId)}/history`;
   const historyRes = await safeGet<any[]>(url);
@@ -189,6 +204,7 @@ export async function recommendBooks(userId: string): Promise<ToolResult> {
   };
 }
 
+/** Lấy thông tin operations summary (tools). */
 export async function getOperationsSummary(): Promise<ToolResult> {
   try {
     const accessStatsUrl = `${config.accessServiceUrl}/internal/access/stats`;

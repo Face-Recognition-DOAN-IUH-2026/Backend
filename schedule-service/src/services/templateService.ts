@@ -25,6 +25,7 @@ export class TemplateService {
   private audit: Repository<ScheduleAuditLog>;
   private users: UserClient;
 
+  /** Khởi tạo instance TemplateService. */
   constructor(
     users: UserClient,
     templates: Repository<StaffScheduleTemplate> = AppDataSource.getRepository(StaffScheduleTemplate),
@@ -39,10 +40,12 @@ export class TemplateService {
     this.users = users;
   }
 
+  /** Đảm bảo schedule targets (TemplateService). */
   private async ensureScheduleTargets(staffId: string, shiftId: string, zoneId: string) {
     return ensureTargets(this.users, this.shifts, this.zones, staffId, shiftId, zoneId);
   }
 
+  /** Tạo mới template (TemplateService). */
   async createTemplate(actorId: string, body: Partial<StaffScheduleTemplate>) {
     await this.ensureScheduleTargets(body.staffId!, body.shiftId!, body.zoneId!);
     const template = await this.templates.save(this.templates.create(body));
@@ -50,10 +53,12 @@ export class TemplateService {
     return template;
   }
 
+  /** Liệt kê danh sách templates (TemplateService). */
   async listTemplates() {
     return this.templates.find({ where: { isActive: true }, order: { dayOfWeek: 'ASC', createdAt: 'DESC' } });
   }
 
+  /** Cập nhật template (TemplateService). */
   async updateTemplate(actorId: string, id: string, body: Partial<StaffScheduleTemplate>) {
     const template = await this.templates.findOneBy({ id });
     if (!template) throw new NotFoundError('Template not found');
@@ -65,6 +70,7 @@ export class TemplateService {
     return saved;
   }
 
+  /** Xóa template (TemplateService). */
   async deleteTemplate(actorId: string, id: string) {
     const template = await this.templates.findOneBy({ id });
     if (!template) throw new NotFoundError('Template not found');

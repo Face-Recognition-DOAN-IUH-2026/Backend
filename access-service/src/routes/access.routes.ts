@@ -20,6 +20,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.INTERNAL_API_KEY) {
 const staffRoleCheck = requireRole(['admin', 'staff']);
 
 // Device/service-facing guard: X-Internal-Key OR admin/staff JWT (cookie or header).
+/** Middleware kiểm tra quyền internal key or staff (access.routes). */
 function requireInternalKeyOrStaff(req: AuthRequest, res: Response, next: NextFunction) {
   const expected = process.env.INTERNAL_API_KEY;
   const provided = req.headers['x-internal-key'];

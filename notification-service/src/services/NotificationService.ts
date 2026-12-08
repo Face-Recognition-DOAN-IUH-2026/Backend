@@ -12,6 +12,7 @@ export interface CreateNotificationInput {
 }
 
 export class NotificationService {
+  /** Tạo mới trong NotificationService. */
   async create(input: CreateNotificationInput): Promise<Notification> {
     const entity = repo().create({
       userId: input.userId,
@@ -23,6 +24,7 @@ export class NotificationService {
     return repo().save(entity);
   }
 
+  /** Tạo mới many (NotificationService). */
   async createMany(inputs: CreateNotificationInput[]): Promise<Notification[]> {
     const entities = inputs.map((input) =>
       repo().create({
@@ -36,6 +38,7 @@ export class NotificationService {
     return repo().save(entities);
   }
 
+  /** Liệt kê danh sách trong NotificationService. */
   async list(userId: string, options: { unreadOnly?: boolean; skip?: number; limit?: number } = {}): Promise<{ items: Notification[]; total: number; unread: number }> {
     const { unreadOnly = false, skip = 0, limit = 20 } = options;
 
@@ -54,10 +57,12 @@ export class NotificationService {
     return { items, total, unread };
   }
 
+  /** Lấy thông tin unread count (NotificationService). */
   async getUnreadCount(userId: string): Promise<number> {
     return repo().count({ where: { userId, isRead: false } });
   }
 
+  /** Xử lý tác vụ mark as read (NotificationService). */
   async markAsRead(id: string, userId: string): Promise<Notification | null> {
     const entity = await repo().findOne({ where: { id, userId } });
     if (!entity || entity.isRead) return entity;
@@ -66,6 +71,7 @@ export class NotificationService {
     return repo().save(entity);
   }
 
+  /** Xử lý tác vụ mark all as read (NotificationService). */
   async markAllAsRead(userId: string): Promise<number> {
     const result = await repo()
       .createQueryBuilder()
@@ -76,10 +82,12 @@ export class NotificationService {
     return result.affected || 0;
   }
 
+  /** Tìm kiếm by id (NotificationService). */
   async findById(id: string): Promise<Notification | null> {
     return repo().findOne({ where: { id } });
   }
 
+  /** Xóa older than (NotificationService). */
   async deleteOlderThan(userId: string, days: number): Promise<number> {
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - days);

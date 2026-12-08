@@ -153,6 +153,7 @@ export const adminToolDefs: ToolDef[] = [
   },
 ];
 
+/** Lấy thông tin tool defs for role (registry). */
 export function getToolDefsForRole(role: string): ToolDef[] {
   switch (role) {
     case 'patron': return patronToolDefs;

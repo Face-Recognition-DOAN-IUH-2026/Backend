@@ -20,6 +20,7 @@ app.use('/internal', internalRoutes);
 
 app.use(errorHandler);
 
+/** Khởi chạy trong index. */
 async function start() {
   try {
     await AppDataSource.initialize();

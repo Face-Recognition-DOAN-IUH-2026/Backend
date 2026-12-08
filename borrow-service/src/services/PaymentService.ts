@@ -27,6 +27,7 @@ export interface CreatePaymentOrderResult {
   transferContent?: string;
 }
 
+/** Sinh dữ liệu viet qr data (PaymentService). */
 export function generateVietQrData(
   orderCode: string,
   amount: number,
@@ -39,6 +40,7 @@ export function generateVietQrData(
   return { qrUrl, qrData };
 }
 
+/** Sinh dữ liệu sepay qr data (PaymentService). */
 export function generateSepayQrData(
   orderCode: string,
   amount: number,
@@ -52,6 +54,7 @@ export function generateSepayQrData(
   return { qrUrl, qrData };
 }
 
+/** Xác thực hmac signature (PaymentService). */
 export function verifyHmacSignature(payload: any, signature: string, secretKey: string): boolean {
   try {
     const checkAgainst = (data: any) => {
@@ -89,6 +92,7 @@ export const TERMINAL_ORDER_STATUSES: PaymentOrderStatus[] = [
   'cancelled',
 ];
 
+/** Kiểm tra trạng thái terminal order status (PaymentService). */
 export function isTerminalOrderStatus(status: PaymentOrderStatus): boolean {
   return TERMINAL_ORDER_STATUSES.includes(status);
 }
@@ -133,6 +137,7 @@ export function partitionSettlementRecords<T extends { finePaid: boolean }>(
   return { settleable, alreadyPaid };
 }
 
+/** Xử lý tác vụ sum record amount (PaymentService). */
 export function sumRecordAmount(
   records: Array<{ fineAmount?: number | string | null; damageFee?: number | string | null }>,
 ): number {
@@ -146,6 +151,7 @@ export function sumRecordAmount(
 export class PaymentService {
   private repo: BorrowRepository;
 
+  /** Khởi tạo instance PaymentService. */
   constructor(repo?: BorrowRepository) {
     this.repo = repo || new BorrowRepository();
   }
@@ -158,6 +164,7 @@ export class PaymentService {
     return AppDataSource.getRepository(VietqrCallback);
   }
 
+  /** Tạo mới payment order (PaymentService). */
   async createPaymentOrder(
     patronId: string,
     recordIds: string[],
@@ -246,6 +253,7 @@ export class PaymentService {
     };
   }
 
+  /** Lấy thông tin order status (PaymentService). */
   async getOrderStatus(orderCode: string): Promise<{
     orderCode: string;
     status: PaymentOrderStatus;
@@ -291,6 +299,7 @@ export class PaymentService {
     };
   }
 
+  /** Xử lý webhook (PaymentService). */
   async processWebhook(
     payload: any,
     signatureHeader?: string,
@@ -544,6 +553,7 @@ export class PaymentService {
     return { orderCode: order.orderCode, duplicate: false };
   }
 
+  /** Ghi nhận vietqr callback (PaymentService). */
   private async recordVietqrCallback(
     transactionId: string,
     orderCode: string,
@@ -898,6 +908,7 @@ export class PaymentService {
     await this.repo.saveBorrowRecords(records);
   }
 
+  /** Xử lý tác vụ mark records paid (PaymentService). */
   private markRecordsPaid(
     records: BorrowRecord[],
     order: PaymentOrder,

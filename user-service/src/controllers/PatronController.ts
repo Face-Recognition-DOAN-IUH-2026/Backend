@@ -4,6 +4,7 @@ import type { AuthRequest } from '../../../shared/auth/types';
 import { patronService, patronImportService } from '../services';
 
 export class PatronController {
+  /** Lấy thông tin template (PatronController). */
   async getTemplate(_req: Request, res: Response) {
     try {
       const workbook = await patronImportService.generateTemplate();
@@ -16,6 +17,7 @@ export class PatronController {
     }
   }
 
+  /** Xử lý tác vụ preview import (PatronController). */
   async previewImport(req: Request, res: Response) {
     try {
       if (!req.file || !req.file.buffer) {
@@ -29,6 +31,7 @@ export class PatronController {
     }
   }
 
+  /** Thực thi import (PatronController). */
   async executeImport(req: Request, res: Response) {
     try {
       if (!req.file || !req.file.buffer) {
@@ -43,6 +46,7 @@ export class PatronController {
     }
   }
 
+  /** Lấy thông tin me (PatronController). */
   async getMe(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -56,6 +60,7 @@ export class PatronController {
     }
   }
 
+  /** Xử lý đăng nhập trong PatronController. */
   async login(req: Request, res: Response) {
     try {
       const { student_code, password } = req.body;
@@ -72,6 +77,7 @@ export class PatronController {
     }
   }
 
+  /** Tìm kiếm trong PatronController. */
   async search(req: AuthRequest, res: Response) {
     try {
       const q = req.query.q as string | undefined;
@@ -86,6 +92,7 @@ export class PatronController {
     }
   }
 
+  /** Xử lý tác vụ lookup (PatronController). */
   async lookup(req: AuthRequest, res: Response) {
     try {
       const studentCode = req.query.student_code as string | undefined;
@@ -98,6 +105,7 @@ export class PatronController {
     }
   }
 
+  /** Lấy thông tin by id (PatronController). */
   async getById(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -112,6 +120,7 @@ export class PatronController {
     }
   }
 
+  /** Tạo mới trong PatronController. */
   async create(req: AuthRequest, res: Response) {
     try {
       const { full_name, student_code, class_name, course, permanent_address, membership_expiry, issue_date, identity_number, email, phone } = req.body;
@@ -137,6 +146,7 @@ export class PatronController {
     }
   }
 
+  /** Cập nhật trong PatronController. */
   async update(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -172,6 +182,7 @@ export class PatronController {
     }
   }
 
+  /** Xóa trong PatronController. */
   async delete(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -186,6 +197,7 @@ export class PatronController {
     }
   }
 
+  /** Lấy thông tin active (PatronController). */
   async getActive(_req: AuthRequest, res: Response) {
     try {
       const patrons = await patronService.getActivePatrons();
@@ -195,6 +207,7 @@ export class PatronController {
     }
   }
 
+  /** Lấy thông tin stats (PatronController). */
   async getStats(_req: AuthRequest, res: Response) {
     try {
       const stats = await patronService.getStats();
@@ -204,6 +217,7 @@ export class PatronController {
     }
   }
 
+  /** Xử lý tác vụ change password (PatronController). */
   async changePassword(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -237,6 +251,7 @@ export class PatronController {
     }
   }
 
+  /** Xử lý tác vụ restore (PatronController). */
   async restore(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -251,6 +266,7 @@ export class PatronController {
     }
   }
 
+  /** Xử lý tác vụ suspend card (PatronController). */
   async suspendCard(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -270,6 +286,7 @@ export class PatronController {
     }
   }
 
+  /** Xử lý tác vụ renew card (PatronController). */
   async renewCard(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -284,6 +301,7 @@ export class PatronController {
     }
   }
 
+  /** Xử lý tác vụ report lost card (PatronController). */
   async reportLostCard(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;

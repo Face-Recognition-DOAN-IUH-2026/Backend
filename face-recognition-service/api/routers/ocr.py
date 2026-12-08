@@ -57,6 +57,7 @@ async def process_card(
 
     # Validate image format
     def validate_image_format(data: bytes) -> str:
+        """Kiểm tra magic bytes để xác định định dạng ảnh hợp lệ (JPEG/PNG/WebP)."""
         if data[:3] == b'\xff\xd8\xff':
             return 'JPEG'
         if data[:8] == b'\x89PNG\r\n\x1a\n':
@@ -81,6 +82,7 @@ async def process_card(
         from PIL import Image
 
         def _run_ocr(image_bytes: bytes) -> str:
+            """Giải mã ảnh, chuyển xám và trích xuất văn bản bằng Tesseract (vie+eng)."""
             # Decode with OpenCV
             arr = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
             if arr is None:

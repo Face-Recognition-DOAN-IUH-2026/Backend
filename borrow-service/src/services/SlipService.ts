@@ -17,6 +17,7 @@ import { patronSummary } from '../utils/patron';
 // findCopyByBarcode (utils/barcode) retries with the canonical 3-digit sequence.
 
 // A book cover label carries the ISBN-13 while the DB may store the ISBN-10 (or vice versa).
+/** Tìm kiếm book by isbn (SlipService). */
 async function findBookByIsbn(repo: BorrowRepository, isbn: string) {
   let book = await repo.getBookByIsbn(isbn);
   if (!book) {
@@ -26,6 +27,7 @@ async function findBookByIsbn(repo: BorrowRepository, isbn: string) {
   return book;
 }
 
+/** Xử lý tác vụ lookup book and copy (SlipService). */
 async function lookupBookAndCopy(repo: BorrowRepository, barcode: string, isbn?: string) {
   const scan = sanitizeBarcode(barcode || '');
   const isbnClean = sanitizeBarcode(isbn || '');
@@ -98,10 +100,12 @@ async function lookupBookAndCopy(repo: BorrowRepository, barcode: string, isbn?:
 export class SlipService {
   private repo: BorrowRepository;
 
+  /** Khởi tạo instance SlipService. */
   constructor() {
     this.repo = new BorrowRepository();
   }
 
+  /** Xử lý tác vụ lookup (SlipService). */
   async lookup(patronId: string, items: Array<{ barcode: string; isbn?: string }>, isStaff: boolean = false) {
     const patron = await lookupPatronById(patronId);
     if (!patron) throw new HttpError(404, 'Không tìm thấy độc giả');
@@ -226,6 +230,7 @@ export class SlipService {
     };
   }
 
+  /** Xử lý tác vụ confirm (SlipService). */
   async confirm(patronId: string, items: Array<{ barcode: string; isbn?: string; book_id: string; copy_id: string }>, userId?: string | null, userEmail?: string | null, note?: string | null) {
     const patron = await lookupPatronById(patronId);
     if (!patron) throw new HttpError(404, 'Không tìm thấy độc giả');
@@ -333,6 +338,7 @@ export class SlipService {
     };
   }
 
+  /** Tạo mới trong SlipService. */
   async create(patronId: string, items: Array<{ barcode: string; isbn?: string }>, userId?: string | null, userEmail?: string | null, note?: string | null, isStaff: boolean = false) {
     const patron = await lookupPatronById(patronId);
     if (!patron) throw new HttpError(404, 'Không tìm thấy độc giả');

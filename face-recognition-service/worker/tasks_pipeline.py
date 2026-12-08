@@ -16,6 +16,7 @@ from worker.face_model import (
 
 
 def safe_read_image_from_bytes(data: bytes) -> "cv2.Mat":
+    """Giải mã mảng byte ảnh sang OpenCV Mat; báo lỗi nếu dữ liệu hỏng."""
     arr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if arr is None:
         raise ValueError("Invalid image bytes")
@@ -23,6 +24,7 @@ def safe_read_image_from_bytes(data: bytes) -> "cv2.Mat":
 
 
 def resize_if_necessary(img: "cv2.Mat", *, max_w: int, max_h: int, max_pixels: int) -> "cv2.Mat":
+    """Thu nhỏ ảnh giữ nguyên tỷ lệ nếu vượt quá kích thước hoặc số điểm ảnh cho phép."""
     h, w = img.shape[:2]
     pixels = h * w
     if pixels <= max_pixels and w <= max_w and h <= max_h:
@@ -38,9 +40,11 @@ def resize_if_necessary(img: "cv2.Mat", *, max_w: int, max_h: int, max_pixels: i
 
 
 def extract_embedding_placeholder(img: "cv2.Mat") -> list[float]:
+    """Trích xuất vector đặc trưng khuôn mặt 512 chiều từ ảnh đầu vào."""
     return extract_embedding(img)
 
 
 def run_liveness_analysis(img: "cv2.Mat") -> dict:
+    """Chạy phân tích thực thể sống (liveness) cho ảnh đầu vào."""
     return check_liveness(img)
 

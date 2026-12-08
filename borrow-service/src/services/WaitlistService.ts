@@ -8,6 +8,7 @@ import { serializeBook, serializeBookWithStats } from './serializers';
 export class WaitlistService {
   private repo = new WaitlistRepository();
 
+  /** Xử lý tác vụ join waitlist (WaitlistService). */
   async joinWaitlist(bookId: string, userId: string) {
     const entry = await this.repo.joinWaitlist(bookId, userId);
     return {
@@ -19,10 +20,12 @@ export class WaitlistService {
     };
   }
 
+  /** Hủy bỏ waitlist (WaitlistService). */
   async cancelWaitlist(entryId: string, userId: string) {
     await this.repo.cancelWaitlist(entryId, userId);
   }
 
+  /** Liệt kê danh sách waitlist (WaitlistService). */
   async listWaitlist(userId: string) {
     const waitlistRepo = AppDataSource.getRepository(Waitlist);
     const entries = await waitlistRepo.find({

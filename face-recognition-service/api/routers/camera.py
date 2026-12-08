@@ -37,12 +37,14 @@ async def submit_camera_frame(
 
 
 def _get_stream_service():
+    """Trả về singleton quản lý luồng camera đang chạy."""
     from worker.stream_service import stream_service
     return stream_service
 
 
 @router.get("/snapshot/{camera_id}")
 async def camera_snapshot(camera_id: str, _=Depends(get_current_user)):
+    """Lấy ảnh chụp JPEG mới nhất từ bộ đệm của camera."""
     ss = _get_stream_service()
     jpeg = ss.get_last_frame_jpeg(camera_id)
     if jpeg is None:
@@ -52,12 +54,14 @@ async def camera_snapshot(camera_id: str, _=Depends(get_current_user)):
 
 @router.get("/status", response_model=List[CameraStatusResponse])
 async def get_camera_status(_=Depends(get_current_user)):
+    """Lấy danh sách trạng thái kết nối của tất cả camera."""
     ss = _get_stream_service()
     return ss.get_all_status()
 
 
 @router.get("/status/{camera_id}", response_model=CameraStatusResponse)
 async def get_camera_status_by_id(camera_id: str, _=Depends(get_current_user)):
+    """Lấy trạng thái chi tiết của một camera theo mã camera_id."""
     ss = _get_stream_service()
     status = ss.get_status(camera_id)
     if not status:
@@ -67,6 +71,7 @@ async def get_camera_status_by_id(camera_id: str, _=Depends(get_current_user)):
 
 @router.post("/reconnect/{camera_id}")
 async def reconnect_camera(camera_id: str, _=Depends(get_current_user)):
+    """Kích hoạt kết nối lại thủ công cho một camera cụ thể."""
     ss = _get_stream_service()
     ok = ss.reconnect(camera_id)
     if not ok:
@@ -76,6 +81,7 @@ async def reconnect_camera(camera_id: str, _=Depends(get_current_user)):
 
 @router.post("/reconnect-all")
 async def reconnect_all_cameras(_=Depends(get_current_user)):
+    """Kích hoạt kết nối lại đồng loạt toàn bộ camera đã đăng ký."""
     ss = _get_stream_service()
     ids = []
     for s in ss.get_all_status():

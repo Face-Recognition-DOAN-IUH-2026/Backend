@@ -1,5 +1,6 @@
 import { userClient, notificationClient, emailClient } from '../clients/serviceClients';
 
+/** Xử lý tác vụ membership expiry check (membershipExpiryCheck). */
 export async function membershipExpiryCheck(taskConfig: Record<string, any>): Promise<any> {
   const daysBefore = taskConfig.days_before || 7;
 

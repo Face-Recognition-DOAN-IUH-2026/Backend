@@ -15,6 +15,7 @@ USER_SERVICE_URL = settings.user_service_url or "http://user-service:3001"
 
 
 def _internal_headers() -> dict[str, str]:
+    """Tạo header xác thực service-to-service để gọi user-service."""
     return get_auth_headers(
         service_name="face-recognition-service",
         scopes=["users:read"],
@@ -80,6 +81,7 @@ async def _get_face_user_ids_batch(user_ids: list[str]) -> set[str]:
 async def get_current_user_info(
     current_user: dict = Depends(get_current_user),
 ):
+    """Trả về thông tin người dùng hiện tại kèm trạng thái đã đăng ký khuôn mặt."""
     has_face = await _check_has_face(current_user["id"])
     return UserResponse(
         id=current_user["id"],
@@ -97,6 +99,7 @@ async def get_current_user_info(
 async def list_users(
     current_user: dict = Depends(get_current_user),
 ):
+    """Liệt kê toàn bộ người dùng kèm trạng thái khuôn mặt (chỉ Admin)."""
     if current_user["role"] != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -137,6 +140,7 @@ async def delete_user(
     user_id: str,
     current_user: dict = Depends(get_current_user),
 ):
+    """Xóa người dùng qua user-service theo user_id (chỉ Admin)."""
     if current_user["role"] != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

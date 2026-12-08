@@ -6,6 +6,7 @@ MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 def _is_supported_image(raw: bytes) -> bool:
+    """Kiểm tra magic bytes của tệp ảnh hỗ trợ (JPEG, PNG, WebP)."""
     if raw[:3] == b"\xff\xd8\xff":
         return True
     if raw[:8] == b"\x89PNG\r\n\x1a\n":

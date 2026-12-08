@@ -4,6 +4,7 @@ import { auth, AuthRequest, requireDynamicPermission } from '../middlewares/auth
 import { HttpError } from '../../../shared/error-handler';
 import { PriceValuationService } from '../services/PriceValuationService';
 
+/** Tạo mới book price router (bookPrice.routes). */
 export function createBookPriceRouter(
   service: PriceValuationService = new PriceValuationService(),
 ): Router {

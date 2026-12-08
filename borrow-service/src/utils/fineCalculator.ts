@@ -81,6 +81,7 @@ export function calculateDamageFeeAmount(
   return calculateDamageFee(condition, priceVnd, config).amount;
 }
 
+/** Sinh dữ liệu payment ref (fineCalculator). */
 export function generatePaymentRef(now: Date = new Date()): string {
   const ymd = now.toISOString().slice(0, 10).replace(/-/g, '');
   return `TXN-${ymd}-${randomBytes(4).toString('hex')}`;

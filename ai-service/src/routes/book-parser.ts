@@ -20,6 +20,7 @@ export interface ParsedBookData {
   summary: string | null;
 }
 
+/** Chuẩn hóa isbn (book-parser). */
 export function normalizeIsbn(val: string | null | undefined): string | null {
   if (!val) return null;
   const cleaned = val.replace(/[^0-9X]/gi, '').toUpperCase();
@@ -27,6 +28,7 @@ export function normalizeIsbn(val: string | null | undefined): string | null {
   return null;
 }
 
+/** Xử lý tác vụ regex fallback book parse (book-parser). */
 export function regexFallbackBookParse(rawText: string): ParsedBookData {
   const result: ParsedBookData = {
     title: null,
@@ -79,6 +81,7 @@ export function regexFallbackBookParse(rawText: string): ParsedBookData {
   return result;
 }
 
+/** Xử lý tác vụ call open router (book-parser). */
 async function callOpenRouter(prompt: string, userContent: string): Promise<string> {
   if (!config.openRouter.apiKey) {
     throw new Error('OPENROUTER_API_KEY is not configured');

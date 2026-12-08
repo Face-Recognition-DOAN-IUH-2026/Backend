@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+/** Phân tích cú pháp postgres url (config). */
 function parsePostgresUrl(url: string) {
   const normalized = url.replace('postgresql+asyncpg://', 'postgresql://');
   const parsed = new URL(normalized);
@@ -18,6 +19,7 @@ if (!postgresUrl) {
   throw new Error('[Config] POSTGRES_URL must be set');
 }
 
+/** Middleware kiểm tra quyền env (config). */
 function requireEnv(value: string | undefined, name: string): string {
   if (!value) throw new Error(`[Config] ${name} must be set`);
   return value;

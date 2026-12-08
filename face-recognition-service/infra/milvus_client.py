@@ -21,6 +21,7 @@ class MilvusClient:
         dim: int,
         metric_type: str = "COSINE",
     ) -> None:
+        """Kết nối Milvus, khởi tạo collection và đảm bảo index tìm kiếm vector."""
         self.host = host
         self.port = port
         self.collection_name = collection_name
@@ -32,6 +33,7 @@ class MilvusClient:
         self._ensure_index()
 
     def _reload_collection(self) -> None:
+        """Giải phóng và nạp lại collection vào bộ nhớ Milvus khi kênh gặp lỗi."""
         try:
             self.client.release_collection(self.collection_name)
         except Exception:
@@ -42,6 +44,7 @@ class MilvusClient:
             logger.warning("Milvus load_collection timed out: %s", exc)
 
     def _with_retry(self, fn, max_retries=4, base_delay=1.0):
+        """Thực thi thao tác Milvus kèm retry exponential backoff khi lag/mất kênh."""
         for attempt in range(max_retries):
             try:
                 return fn()
@@ -61,6 +64,7 @@ class MilvusClient:
                 raise
 
     def _get_or_create_collection(self) -> None:
+        """Tạo collection Milvus (id, user_id, angle, embedding) nếu chưa tồn tại."""
         if self.client.has_collection(self.collection_name):
             return
         schema = CollectionSchema(
@@ -79,6 +83,7 @@ class MilvusClient:
         self._create_index()
 
     def _create_index(self) -> None:
+        """Tạo index IVF_FLAT trên trường embedding và load collection."""
         index_params = IndexParams()
         index_params.add_index(
             field_name="embedding",
@@ -93,6 +98,7 @@ class MilvusClient:
         self.client.load_collection(self.collection_name)
 
     def _ensure_index(self) -> None:
+        """Kiểm tra metric_type của index hiện tại; tạo lại nếu không khớp."""
         try:
             info = self.client.describe_index(self.collection_name, "embedding")
             mt = info.get("metric_type", "")
@@ -106,6 +112,7 @@ class MilvusClient:
             self._create_index()
 
     def insert_embedding(self, *, user_id: str, angle: str, embedding: list[float]) -> int:
+        """Chèn vector khuôn mặt theo user_id và góc chụp, trả về primary key."""
         data = [{"user_id": user_id, "angle": angle, "embedding": embedding}]
         result = self.client.insert(self.collection_name, data)
         if not result:
@@ -122,7 +129,9 @@ class MilvusClient:
         return 0
 
     def get_embeddings_by_user_id(self, user_id: str) -> list[dict[str, Any]]:
+        """Truy vấn tất cả vector khuôn mặt của user_id (consistency mặc định)."""
         def _query():
+            """Hàm bao truy vấn Milvus để truyền vào _with_retry."""
             return self.client.query(
                 self.collection_name,
                 filter=f'user_id == "{user_id}"',
@@ -132,13 +141,16 @@ class MilvusClient:
         return results or []
 
     def get_embedding_by_user_id(self, user_id: str) -> list[float] | None:
+        """Lấy vector khuôn mặt đầu tiên của user_id (hoặc None nếu chưa có)."""
         rows = self.get_embeddings_by_user_id(user_id)
         if not rows:
             return None
         return rows[0].get("embedding")
 
     def get_embeddings_by_user_id_eventually(self, user_id: str) -> list[dict[str, Any]]:
+        """Truy vấn vector của user_id với consistency Eventually để giảm độ trễ."""
         def _query():
+            """Hàm bao truy vấn Eventually trên Milvus."""
             return self.client.query(
                 self.collection_name,
                 filter=f'user_id == "{user_id}"',
@@ -149,13 +161,16 @@ class MilvusClient:
         return results or []
 
     def get_embedding_by_user_id_eventually(self, user_id: str) -> list[float] | None:
+        """Lấy một vector của user_id ở chế độ đọc Eventually."""
         rows = self.get_embeddings_by_user_id_eventually(user_id)
         if not rows:
             return None
         return rows[0].get("embedding")
 
     def search(self, *, embedding: list[float], top_k: int = 5) -> list[dict[str, Any]]:
+        """Tìm kiếm 1:N top_k khuôn mặt tương đồng nhất trên Milvus."""
         def _search():
+            """Hàm bao thao tác tìm kiếm vector Milvus."""
             results = self.client.search(
                 collection_name=self.collection_name,
                 data=[embedding],
@@ -177,7 +192,9 @@ class MilvusClient:
         return self._with_retry(_search)
 
     def searchEventually(self, *, embedding: list[float], top_k: int = 5) -> list[dict[str, Any]]:
+        """Tìm kiếm 1:N tốc độ cao với mức nhất quán Eventually."""
         def _search():
+            """Hàm bao thao tác tìm kiếm Eventually trên Milvus."""
             results = self.client.search(
                 collection_name=self.collection_name,
                 data=[embedding],
@@ -200,12 +217,16 @@ class MilvusClient:
         return self._with_retry(_search)
 
     def delete_by_user_id(self, *, user_id: str) -> None:
+        """Xóa toàn bộ vector khuôn mặt thuộc user_id trên Milvus."""
         def _delete():
+            """Hàm bao lệnh xóa theo user_id."""
             self.client.delete(self.collection_name, filter=f'user_id == "{user_id}"')
         self._with_retry(_delete)
 
     def delete_by_user_id_and_angle(self, *, user_id: str, angle: str) -> None:
+        """Xóa vector khuôn mặt của user_id theo đúng một góc chụp cụ thể."""
         def _delete():
+            """Hàm bao lệnh xóa theo user_id và angle."""
             self.client.delete(self.collection_name, filter=f'user_id == "{user_id}" and angle == "{angle}"')
         self._with_retry(_delete)
 

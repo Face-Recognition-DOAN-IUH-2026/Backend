@@ -16,6 +16,7 @@ CORS_ORIGINS = [origin.strip() for origin in settings.cors_origins.split(",") if
 
 
 def _camera_callback_factory():
+    """Tạo callback xử lý frame từ luồng camera để đẩy sang hàng đợi Celery."""
     import logging
 
     _logger = logging.getLogger("uvicorn")
@@ -28,6 +29,7 @@ def _camera_callback_factory():
     )
 
     def _on_frame(camera_id: str, frame):
+        """Mã hóa frame JPEG, lưu tạm vào Redis (TTL 120s) và gửi task xử lý nền."""
         import uuid as _uuid
 
         import cv2
@@ -71,6 +73,7 @@ def _camera_callback_factory():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Khởi động camera stream, cầu nối AMQP-SSE và dọn tài nguyên khi tắt app."""
     from infra.cooldown import CooldownService
     from infra.database import engine
 
@@ -79,6 +82,7 @@ async def lifespan(app: FastAPI):
     if entry or exit_:
         import threading as _t
         def _start_cameras():
+            """Đăng ký camera vào/ra và khởi chạy luồng đọc RTSP/HTTP nền."""
             try:
                 from worker.stream_service import stream_service
                 cb = _camera_callback_factory()
@@ -143,6 +147,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    """Khởi tạo ứng dụng FastAPI, cấu hình CORS và gắn toàn bộ router."""
     app = FastAPI(
         title="Face Recognition Platform",
         version="0.2.0",
@@ -172,6 +177,7 @@ def create_app() -> FastAPI:
         user_id: str,
         _auth: None = Depends(require_internal_key_or_staff),
     ):
+        """Kiểm tra nhanh trạng thái đã đăng ký khuôn mặt của user trên Milvus."""
         from infra.milvus_client import get_milvus_client
         mc = get_milvus_client()
         try:
@@ -189,6 +195,7 @@ def create_app() -> FastAPI:
 
     @app.get("/healthz")
     async def healthz() -> dict:
+        """Endpoint kiểm tra tình trạng sống (healthcheck) của dịch vụ."""
         return {"ok": True}
 
     return app

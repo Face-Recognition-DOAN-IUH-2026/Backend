@@ -8,6 +8,7 @@ export interface OpenLibraryMeta {
   cover_url?: string | null;
 }
 
+/** Truy xuất open library (OpenLibraryClient). */
 export async function fetchOpenLibrary(isbn: string): Promise<OpenLibraryMeta | null> {
   if (!circuit.canRequest()) return null;
   try {

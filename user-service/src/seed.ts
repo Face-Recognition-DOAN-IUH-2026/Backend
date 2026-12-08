@@ -65,6 +65,7 @@ const patronUsers = [
   { email: 'patron10@example.com', fullName: 'Dang Thi Lan', studentCode: 'SV010', className: 'CNPM-2023', course: '2023-2027', phone: '0903000010', identityNumber: '003000010', cardNumber: 'CARD010' },
 ];
 
+/** Xử lý tác vụ seed (seed). */
 async function seed() {
   try {
     await AppDataSource.initialize();

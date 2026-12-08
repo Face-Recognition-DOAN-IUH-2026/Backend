@@ -1,6 +1,7 @@
 import { notificationClient, userClient, emailClient } from '../clients/serviceClients';
 import { AutomationEvent } from '../events/EventBus';
 
+/** Xử lý tác vụ fine notification (fineNotification). */
 export async function fineNotification(_config: Record<string, any>, event?: AutomationEvent): Promise<any> {
   if (!event || event.type !== 'fine.incurred') {
     return { skipped: true, message: 'Not a fine.incurred event' };

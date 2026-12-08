@@ -32,6 +32,7 @@ interface ShelfItem {
   books: BookItem[];
 }
 
+/** Tạo mới shelf (library.routes). */
 function createShelf(books: BookItem[], index: number, position: [number, number, number]): ShelfItem {
   const numTiers = Math.ceil(books.length / PER_TIER);
   return {

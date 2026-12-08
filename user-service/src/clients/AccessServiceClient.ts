@@ -10,6 +10,7 @@ interface RequestOptions {
 
 export const accessCircuit = new CircuitBreaker(3, 30_000);
 
+/** Xử lý tác vụ request (AccessServiceClient). */
 async function request(url: string, options: RequestOptions = {}): Promise<any> {
   if (!accessCircuit.canRequest()) {
     throw new Error('Access-service temporarily unavailable');
@@ -43,6 +44,7 @@ async function request(url: string, options: RequestOptions = {}): Promise<any> 
 }
 
 export const accessServiceClient = {
+  /** Lấy thông tin daily stats (AccessServiceClient). */
   async getDailyStats(): Promise<{
     active_inside: number;
     today_entries: number;
@@ -56,6 +58,7 @@ export const accessServiceClient = {
     };
   },
 
+  /** Lấy thông tin patron status (AccessServiceClient). */
   async getPatronStatus(patronId: string): Promise<string> {
     try {
       const result = await request(`${config.accessServiceUrl}/internal/access/patrons/${encodeURIComponent(patronId)}/status`);
@@ -65,6 +68,7 @@ export const accessServiceClient = {
     }
   },
 
+  /** Thiết lập patron status (AccessServiceClient). */
   async setPatronStatus(patronId: string, status: 'inside' | 'outside', cameraId?: string): Promise<void> {
     await request(`${config.accessServiceUrl}/internal/access/patrons/${encodeURIComponent(patronId)}/status`, {
       method: 'POST',

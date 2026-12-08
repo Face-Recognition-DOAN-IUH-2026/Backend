@@ -38,6 +38,7 @@ export class AssignmentService {
   private audit: Repository<ScheduleAuditLog>;
   private users: StaffClient;
 
+  /** Khởi tạo instance AssignmentService. */
   constructor(
     schedules: Repository<StaffSchedule> = AppDataSource.getRepository(StaffSchedule),
     shifts: Repository<StaffShift> = AppDataSource.getRepository(StaffShift),
@@ -58,6 +59,7 @@ export class AssignmentService {
     this.users = users;
   }
 
+  /** Sinh dữ liệu from template (AssignmentService). */
   async generateFromTemplate(actorId: string, from: string, to: string) {
     const templates = await this.templates.findBy({ isActive: true });
     const created: StaffSchedule[] = [];
@@ -93,6 +95,7 @@ export class AssignmentService {
     return { created: created.length, items: created };
   }
 
+  /** Liệt kê danh sách assignments (AssignmentService). */
   async listAssignments(filters: { from?: string; to?: string; staffId?: string; zoneId?: string; shiftId?: string; status?: string; page?: number; limit?: number }) {
     const where: any = {};
     if (filters.from && filters.to) where.workDate = Between(filters.from, filters.to);
@@ -117,6 +120,7 @@ export class AssignmentService {
     return { items: enriched.items, total, page, limit };
   }
 
+  /** Xử lý tác vụ advisory lock key (AssignmentService). */
   private advisoryLockKey(shiftId: string, zoneId: string, workDate: string): number {
     let hash = 0;
     const str = `${shiftId}::${zoneId}::${workDate}`;
@@ -128,6 +132,7 @@ export class AssignmentService {
     return Math.abs(hash);
   }
 
+  /** Tạo mới assignment (AssignmentService). */
   async createAssignment(actorId: string, body: Partial<StaffSchedule>, force?: boolean) {
     await ensureScheduleTargets(this.users, this.shifts, this.zones, body.staffId!, body.shiftId!, body.zoneId!);
     const warnings: string[] = [];
@@ -177,6 +182,7 @@ export class AssignmentService {
     return warnings.length ? { ...schedule, warnings } : schedule;
   }
 
+  /** Cập nhật assignment (AssignmentService). */
   async updateAssignment(actorId: string, id: string, body: Partial<StaffSchedule>, force?: boolean) {
     const schedule = await this.schedules.findOneBy({ id });
     if (!schedule) throw new NotFoundError('Assignment not found');
@@ -220,12 +226,14 @@ export class AssignmentService {
     return warnings.length ? { ...saved, warnings } : saved;
   }
 
+  /** Xử lý tác vụ move assignment (AssignmentService). */
   async moveAssignment(actorId: string, id: string, body: Partial<StaffSchedule>) {
     const moved = await this.updateAssignment(actorId, id, body);
     await writeAuditLog(this.audit, 'assignment.moved', 'staff_schedule', id, actorId, body);
     return moved;
   }
 
+  /** Xóa assignment (AssignmentService). */
   async deleteAssignment(actorId: string, id: string) {
     const schedule = await this.schedules.findOneBy({ id });
     if (!schedule) throw new NotFoundError('Assignment not found');
@@ -245,6 +253,7 @@ export class AssignmentService {
     return { deleted: true, id };
   }
 
+  /** Xóa week assignments (AssignmentService). */
   async deleteWeekAssignments(actorId: string, from: string, to: string, notify: boolean) {
     const today = toUtcDateStr();
 
@@ -302,10 +311,12 @@ export class AssignmentService {
   }
 
 
+  /** Liệt kê danh sách mine (AssignmentService). */
   async listMine(staffId: string, from?: string, to?: string) {
     return this.listAssignments({ staffId, from, to });
   }
 
+  /** Xử lý tác vụ confirm assignment (AssignmentService). */
   async confirmAssignment(staffId: string, id: string) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, id);
     if (schedule.status === 'cancelled') throw new ConflictError('Assignment is cancelled');
@@ -315,6 +326,7 @@ export class AssignmentService {
     return schedule;
   }
 
+  /** Xử lý tác vụ admin confirm assignment (AssignmentService). */
   async adminConfirmAssignment(actorId: string, id: string) {
     const schedule = await this.schedules.findOneBy({ id });
     if (!schedule) throw new NotFoundError('Assignment not found');
@@ -326,6 +338,7 @@ export class AssignmentService {
     return schedule;
   }
 
+  /** Tạo mới assignments bulk (AssignmentService). */
   async createAssignmentsBulk(actorId: string, items: Array<{ staffId: string; shiftId: string; zoneId: string; workDate: string; note?: string | null; status?: string }>, force?: boolean) {
     await Promise.all(items.map((item) =>
       Promise.all([
@@ -466,6 +479,7 @@ export class AssignmentService {
     return result;
   }
 
+  /** Xử lý tác vụ auto schedule (AssignmentService). */
   async autoSchedule(actorId: string, from: string, to: string) {
     const activeShifts = await this.shifts.findBy({ isActive: true });
     const activeZones = await this.zones.findBy({ isActive: true });
@@ -667,6 +681,7 @@ export class AssignmentService {
     return { proposed, skipped: skipped.length, total: proposed.length, actualFrom, actualTo: to, understaffed };
   }
 
+  /** Xử lý tác vụ filter active schedule targets (AssignmentService). */
   private async filterActiveScheduleTargets(items: StaffSchedule[]) {
     if (!items.length) return items;
     const shiftIds = [...new Set(items.map((item) => item.shiftId))];
@@ -680,6 +695,7 @@ export class AssignmentService {
     return items.filter((item) => activeShiftIds.has(item.shiftId) && activeZoneIds.has(item.zoneId));
   }
 
+  /** Đảm bảo no duplicate assignment (AssignmentService). */
   private async ensureNoDuplicateAssignment(staffId: string, shiftId: string, zoneId: string, workDate: string, exceptId?: string, force?: boolean) {
     const where: any = {
       staffId,
@@ -697,6 +713,7 @@ export class AssignmentService {
     return undefined;
   }
 
+  /** Đảm bảo future date (AssignmentService). */
   private async ensureFutureDate(workDate: string) {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
@@ -706,6 +723,7 @@ export class AssignmentService {
     }
   }
 
+  /** Đảm bảo no zone conflict on same day (AssignmentService). */
   private async ensureNoZoneConflictOnSameDay(staffId: string, zoneId: string, workDate: string, exceptId?: string, force?: boolean) {
     const where: any = {
       staffId,
@@ -721,6 +739,7 @@ export class AssignmentService {
     return undefined;
   }
 
+  /** Đảm bảo no shift time overlap (AssignmentService). */
   private async ensureNoShiftTimeOverlap(staffId: string, shiftId: string, workDate: string, exceptId?: string, force?: boolean) {
     const newShift = await requireShift(this.shifts, shiftId);
     const newStart = newShift.startTime.slice(0, 5);
@@ -758,6 +777,7 @@ export class AssignmentService {
     return undefined;
   }
 
+  /** Đảm bảo no overstaffing (AssignmentService). */
   private async ensureNoOverstaffing(shiftId: string, zoneId: string, workDate: string, force?: boolean, manager?: import('typeorm').EntityManager) {
     const shift = await requireShift(this.shifts, shiftId);
     if (!shift.maxStaff) return undefined;
@@ -773,6 +793,7 @@ export class AssignmentService {
     return undefined;
   }
 
+  /** Xử lý tác vụ enrich assignments (AssignmentService). */
   private async enrichAssignments(items: StaffSchedule[], filterActive = false) {
     if (!items.length) {
       return { items: [], total: 0 };

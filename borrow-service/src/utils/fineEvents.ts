@@ -2,6 +2,7 @@ import { publishEvent } from './eventPublisher';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
+/** Xử lý tác vụ days overdue (fineEvents). */
 function daysOverdue(record: any): number {
   if (!record?.returnAt || !record?.dueAt) return 0;
   return Math.max(0, Math.ceil((new Date(record.returnAt).getTime() - new Date(record.dueAt).getTime()) / MS_PER_DAY));

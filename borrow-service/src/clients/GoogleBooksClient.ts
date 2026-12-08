@@ -21,6 +21,7 @@ export interface GoogleBooksMeta {
   isbn13?: string | null;
 }
 
+/** Truy xuất google books (GoogleBooksClient). */
 export async function fetchGoogleBooks(isbn: string): Promise<GoogleBooksMeta | null> {
   if (!circuit.canRequest()) return null;
   if (!GOOGLE_BOOKS_API_KEY) {

@@ -1,5 +1,6 @@
 import { scheduleClient } from '../clients/serviceClients';
 
+/** Xử lý tác vụ staff schedule auto checkout (staffScheduleAutoCheckout). */
 export async function staffScheduleAutoCheckout(config: Record<string, any>): Promise<any> {
   try {
     const result = await scheduleClient.autoCheckout();

@@ -14,6 +14,7 @@ type EventHandler = (event: AutomationEvent) => Promise<void>;
 export class EventBus {
   private handlers = new Map<string, EventHandler[]>();
 
+  /** Kết nối trong EventBus. */
   async connect() {
     // RabbitMQ fanout for user events
     try {
@@ -53,6 +54,7 @@ export class EventBus {
     }
   }
 
+  /** Xử lý tác vụ on (EventBus). */
   on(eventType: string, handler: EventHandler) {
     if (!this.handlers.has(eventType)) {
       this.handlers.set(eventType, []);
@@ -60,6 +62,7 @@ export class EventBus {
     this.handlers.get(eventType)!.push(handler);
   }
 
+  /** Phát sự kiện trong EventBus. */
   async publish(event: AutomationEvent) {
     await this.dispatch(event);
     try {
@@ -69,6 +72,7 @@ export class EventBus {
     }
   }
 
+  /** Xử lý tác vụ dispatch (EventBus). */
   private async dispatch(event: AutomationEvent) {
     const handlers = this.handlers.get(event.type) || [];
     const wildcardHandlers = this.handlers.get('*') || [];

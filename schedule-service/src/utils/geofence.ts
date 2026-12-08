@@ -6,6 +6,7 @@ const EARTH_RADIUS_METERS = 6371e3;
  */
 export const GPS_TOLERANCE_METERS = 15;
 
+/** Xử lý tác vụ haversine distance meters (geofence). */
 export function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = EARTH_RADIUS_METERS;
   const φ1 = (lat1 * Math.PI) / 180;
@@ -34,6 +35,7 @@ export interface GeofenceEvaluation {
   reason: string;
 }
 
+/** Kiểm tra trạng thái valid coordinate (geofence). */
 export function isValidCoordinate(lat?: number | null, lng?: number | null): boolean {
   return (
     typeof lat === 'number' &&

@@ -6,6 +6,7 @@ const AVATAR_MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 
 export class UserController {
+  /** Lấy thông tin all (UserController). */
   async getAll(req: AuthRequest, res: Response) {
     try {
       const skip = parseInt(typeof req.query.skip === 'string' ? req.query.skip : '0', 10) || 0;
@@ -18,6 +19,7 @@ export class UserController {
     }
   }
 
+  /** Lấy thông tin by id (UserController). */
   async getById(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -38,6 +40,7 @@ export class UserController {
     }
   }
 
+  /** Lấy thông tin me (UserController). */
   async getMe(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -52,6 +55,7 @@ export class UserController {
     }
   }
 
+  /** Cập nhật profile (UserController). */
   async updateProfile(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -71,6 +75,7 @@ export class UserController {
     }
   }
 
+  /** Xử lý tác vụ request password change otp (UserController). */
   async requestPasswordChangeOtp(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -91,6 +96,7 @@ export class UserController {
     }
   }
 
+  /** Xử lý tác vụ change password (UserController). */
   async changePassword(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -119,6 +125,7 @@ export class UserController {
     }
   }
 
+  /** Xử lý tác vụ request email change otp (UserController). */
   async requestEmailChangeOtp(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -143,6 +150,7 @@ export class UserController {
     }
   }
 
+  /** Xác thực and change email (UserController). */
   async verifyAndChangeEmail(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -163,6 +171,7 @@ export class UserController {
     }
   }
 
+  /** Xóa trong UserController. */
   async delete(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -178,6 +187,7 @@ export class UserController {
     }
   }
 
+  /** Xử lý tác vụ restore (UserController). */
   async restore(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -193,6 +203,7 @@ export class UserController {
     }
   }
 
+  /** Xử lý tác vụ admin update user (UserController). */
   async adminUpdateUser(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -223,6 +234,7 @@ export class UserController {
     }
   }
 
+  /** Cập nhật access status (UserController). */
   async updateAccessStatus(req: AuthRequest, res: Response) {
     try {
       const id = req.params.id;
@@ -250,6 +262,7 @@ export class UserController {
     }
   }
 
+  /** Tải lên avatar (UserController). */
   async uploadAvatar(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {
@@ -281,6 +294,7 @@ export class UserController {
     }
   }
 
+  /** Xóa avatar (UserController). */
   async deleteAvatar(req: AuthRequest, res: Response) {
     try {
       if (!req.user) {

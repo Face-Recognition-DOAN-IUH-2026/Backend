@@ -41,6 +41,7 @@ export class AttendanceService {
   private users: StaffClient;
   private geofenceSvc: GeofenceVerifier;
 
+  /** Khởi tạo instance AttendanceService. */
   constructor(
     attendance: Repository<StaffAttendance> = AppDataSource.getRepository(StaffAttendance),
     schedules: Repository<StaffSchedule> = AppDataSource.getRepository(StaffSchedule),
@@ -59,6 +60,7 @@ export class AttendanceService {
     this.geofenceSvc = geofenceSvc;
   }
 
+  /** Xử lý tác vụ admin fix attendance (AttendanceService). */
   async adminFixAttendance(actorId: string, scheduleId: string, body: { checkInAt?: string; checkOutAt?: string; status?: string }) {
     const schedule = await this.schedules.findOneBy({ id: scheduleId });
     if (!schedule) throw new NotFoundError('Assignment not found');
@@ -84,6 +86,7 @@ export class AttendanceService {
     return att;
   }
 
+  /** Kiểm tra out (AttendanceService). */
   async checkOut(staffId: string, id: string) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, id);
     const item = await this.attendance.findOneBy({ scheduleId: id });
@@ -101,6 +104,7 @@ export class AttendanceService {
     return { schedule, attendance: item };
   }
 
+  /** Xử lý tác vụ auto checkout stale assignments (AttendanceService). */
   async autoCheckoutStaleAssignments() {
     const now = new Date();
     const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -135,6 +139,7 @@ export class AttendanceService {
     return { checkedOut };
   }
 
+  /** Kiểm tra in (AttendanceService). */
   async checkIn(staffId: string, id: string, method = 'web', lat?: number, lng?: number) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, id);
     if (schedule.status === 'cancelled' || schedule.status === 'completed') {
@@ -190,6 +195,7 @@ export class AttendanceService {
     };
   }
 
+  /** Xử lý tác vụ request manual check in (AttendanceService). */
   async requestManualCheckIn(assignmentId: string, staffId: string, note: string) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, assignmentId);
     if (schedule.status === 'cancelled' || schedule.status === 'completed') {
@@ -216,6 +222,7 @@ export class AttendanceService {
     return item;
   }
 
+  /** Phê duyệt manual check in (AttendanceService). */
   async approveManualCheckIn(
     adminId: string,
     attendanceId: string,
@@ -274,6 +281,7 @@ export class AttendanceService {
     return att;
   }
 
+  /** Từ chối manual check in (AttendanceService). */
   async rejectManualCheckIn(adminId: string, attendanceId: string, reason: string) {
     const att = await this.attendance.findOneBy({ id: attendanceId });
     if (!att) throw new NotFoundError('Attendance record not found');
@@ -286,6 +294,7 @@ export class AttendanceService {
     return att;
   }
 
+  /** Liệt kê danh sách manual check in requests (AttendanceService). */
   async listManualCheckInRequests(status?: string) {
     const where: any = {};
     if (status) {

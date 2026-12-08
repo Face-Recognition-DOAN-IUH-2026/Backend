@@ -8,6 +8,7 @@ import { AccessRealtimeEvent, FaceResultEvent } from '../contracts';
 
 const EXCHANGE = 'access.realtime.fanout';
 
+/** Xử lý tác vụ sign payload (RealtimeHub). */
 function signPayload(payload: object, secret: string): string {
   return crypto.createHmac('sha256', secret).update(JSON.stringify(payload)).digest('hex');
 }
@@ -17,6 +18,7 @@ export class RealtimeHub {
   private wsClients = new Set<WebSocket>();
   private instanceId = randomUUID();
 
+  /** Kết nối broker (RealtimeHub). */
   async connectBroker() {
     try {
       await amqpClient.connect();
@@ -43,6 +45,7 @@ export class RealtimeHub {
     }
   }
 
+  /** Thêm mới sse client (RealtimeHub). */
   addSseClient(res: Response) {
     this.sseClients.add(res);
     res.write(': connected\n\n');
@@ -53,6 +56,7 @@ export class RealtimeHub {
     });
   }
 
+  /** Thêm mới ws client (RealtimeHub). */
   addWsClient(ws: WebSocket) {
     this.wsClients.add(ws);
     ws.on('close', () => this.wsClients.delete(ws));
@@ -60,6 +64,7 @@ export class RealtimeHub {
     ws.send(JSON.stringify({ type: 'connected', timestamp: new Date().toISOString() }));
   }
 
+  /** Phát sự kiện trong RealtimeHub. */
   async publish(event: AccessRealtimeEvent) {
     this.broadcastLocal(event);
     const body = {
@@ -71,6 +76,7 @@ export class RealtimeHub {
     await amqpClient.publishFanout(EXCHANGE, { ...body, signature });
   }
 
+  /** Phát thông báo local (RealtimeHub). */
   private broadcastLocal(event: AccessRealtimeEvent) {
     const payload = JSON.stringify(event);
     for (const client of this.sseClients) {
@@ -84,6 +90,7 @@ export class RealtimeHub {
     }
   }
 
+  /** Phát thông báo face result (RealtimeHub). */
   broadcastFaceResult(event: FaceResultEvent) {
     const payload = JSON.stringify(event);
     for (const client of this.sseClients) {

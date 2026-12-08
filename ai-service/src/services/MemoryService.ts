@@ -4,6 +4,7 @@ import { AiMemory } from '../entities/AiMemory';
 const memoryRepo = () => AppDataSource.getRepository(AiMemory);
 
 export class MemoryService {
+  /** Lấy thông tin memories for patron (MemoryService). */
   async getMemoriesForPatron(patronId: string): Promise<Record<string, string>> {
     const memories = await memoryRepo().find({
       where: { patronId },
@@ -16,6 +17,7 @@ export class MemoryService {
     return result;
   }
 
+  /** Lưu dữ liệu memory for patron (MemoryService). */
   async saveMemoryForPatron(patronId: string, key: string, value: string): Promise<void> {
     const existing = await memoryRepo().findOne({
       where: { patronId, memoryKey: key },
@@ -35,6 +37,7 @@ export class MemoryService {
     }
   }
 
+  /** Xử lý tác vụ consolidate new memories (MemoryService). */
   async consolidateNewMemories(patronId: string, chatHistory: Array<{ role: string; content: string }>): Promise<void> {
     if (!chatHistory || chatHistory.length === 0) {
       return;
@@ -47,6 +50,7 @@ export class MemoryService {
     }
   }
 
+  /** Xóa memory for patron (MemoryService). */
   async deleteMemoryForPatron(patronId: string, key: string): Promise<void> {
     await memoryRepo().delete({
       patronId,
@@ -54,6 +58,7 @@ export class MemoryService {
     });
   }
 
+  /** Xử lý tác vụ extract memories from chat (MemoryService). */
   private extractMemoriesFromChat(chatHistory: Array<{ role: string; content: string }>): Record<string, string> {
     const memories: Record<string, string> = {};
 

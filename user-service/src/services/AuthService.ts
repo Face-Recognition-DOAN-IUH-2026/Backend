@@ -24,6 +24,7 @@ const notificationCircuit = new CircuitBreaker(5, 60_000);
 
 const REGISTER_ROLES: ReadonlySet<string> = new Set(['user', 'staff', 'patron', 'admin']);
 
+/** Xử lý tác vụ post to notification (AuthService). */
 async function postToNotification(path: string, body: Record<string, any>): Promise<any> {
   return retryWithBackoff(async () => {
     if (!notificationCircuit.canRequest()) {
@@ -50,20 +51,24 @@ async function postToNotification(path: string, body: Record<string, any>): Prom
 }
 
 export class AuthService {
+  /** Khởi tạo instance AuthService. */
   constructor(
     private userRepo: UserRepository,
     private redis: RedisService,
   ) {}
 
+  /** Chuẩn hóa email (AuthService). */
   private normalizeEmail(email: string): string {
     return String(email || '').trim().toLowerCase();
   }
 
+  /** Kiểm tra trạng thái valid email (AuthService). */
   private isValidEmail(email: string): boolean {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
   }
 
+  /** Đăng ký trong AuthService. */
   async register(dto: RegisterDto, callerRole?: string): Promise<AuthResponse> {
     if (!dto.email || dto.email.trim() === '') {
       throw new BadRequestError('Email is required');
@@ -147,6 +152,7 @@ export class AuthService {
     return this.buildAuthResponse(user);
   }
 
+  /** Xử lý đăng nhập trong AuthService. */
   async login(dto: LoginDto): Promise<AuthResponse> {
     let user: User | null = null;
 
@@ -174,12 +180,14 @@ export class AuthService {
     return this.buildAuthResponse(user);
   }
 
+  /** Lấy thông tin user by id (AuthService). */
   async getUserById(id: string): Promise<UserPublicDto> {
     const user = await this.userRepo.findById(id);
     if (!user) throw new UnauthorizedError('User not found');
     return this.toPublic(user);
   }
 
+  /** Làm mới token (AuthService). */
   async refreshToken(refreshTokenStr: string): Promise<{ access_token: string; refresh_token: string; token_type: string }> {
     const payload = this.verifyToken(refreshTokenStr, 'refresh');
     const user = await this.userRepo.findById(payload.userId);
@@ -200,6 +208,7 @@ export class AuthService {
     return { access_token: accessToken, refresh_token: newRefreshToken, token_type: 'bearer' };
   }
 
+  /** Xử lý tác vụ forgot password (AuthService). */
   async forgotPassword(email: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     console.log(`[ForgotPassword] Looking up email: ${normalizedEmail}`);
@@ -229,6 +238,7 @@ export class AuthService {
     }
   }
 
+  /** Xác thực reset code (AuthService). */
   async verifyResetCode(email: string, code: string): Promise<boolean> {
     const storedCode = await this.redis.getPasswordResetCode(email.toLowerCase());
     if (!storedCode || storedCode !== code) {
@@ -237,6 +247,7 @@ export class AuthService {
     return true;
   }
 
+  /** Xử lý tác vụ reset password (AuthService). */
   async resetPassword(email: string, code: string, newPassword: string): Promise<void> {
     const isValid = await this.verifyResetCode(email, code);
     if (!isValid) {
@@ -254,6 +265,7 @@ export class AuthService {
     await this.redis.deletePasswordResetCode(email.toLowerCase());
   }
 
+  /** Gửi verification email (AuthService). */
   async sendVerificationEmail(email: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     const code = crypto.randomInt(100000, 999999).toString();
@@ -269,6 +281,7 @@ export class AuthService {
     }
   }
 
+  /** Xác thực email (AuthService). */
   async verifyEmail(email: string, code: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     const storedCode = await this.redis.getEmailVerificationCode(normalizedEmail);
@@ -286,6 +299,7 @@ export class AuthService {
     await this.redis.deleteEmailVerificationCode(normalizedEmail);
   }
 
+  /** Xử lý tác vụ resend verification email (AuthService). */
   async resendVerificationEmail(email: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.userRepo.findByEmail(normalizedEmail);
@@ -294,6 +308,7 @@ export class AuthService {
     await this.sendVerificationEmail(normalizedEmail);
   }
 
+  /** Xử lý tác vụ request email correction (AuthService). */
   async requestEmailCorrection(currentEmail: string, newEmail: string): Promise<void> {
     const normalizedCurrent = currentEmail.trim().toLowerCase();
     const normalizedNew = newEmail.trim().toLowerCase();
@@ -320,6 +335,7 @@ export class AuthService {
     }
   }
 
+  /** Xác thực email and correct (AuthService). */
   async verifyEmailAndCorrect(currentEmail: string, newEmail: string, code: string): Promise<void> {
     const normalizedCurrent = currentEmail.trim().toLowerCase();
     const normalizedNew = newEmail.trim().toLowerCase();
@@ -342,6 +358,7 @@ export class AuthService {
     await this.redis.deleteEmailVerificationCode(normalizedNew);
   }
 
+  /** Tính toán expiry from course (AuthService). */
   private calculateExpiryFromCourse(course: string | undefined): string {
     if (!course) return '2099-12-31';
     const rangeMatch = course.match(/(\d{4})\s*[-–]\s*(\d{4})/);
@@ -357,6 +374,7 @@ export class AuthService {
     return '2099-12-31';
   }
 
+  /** Xác thực token (AuthService). */
   verifyToken(token: string, expectedType?: 'access' | 'refresh'): TokenPayload {
     const secret = expectedType === 'refresh' ? config.jwtRefreshSecret : config.jwtSecret;
     try {
@@ -376,6 +394,7 @@ export class AuthService {
     }
   }
 
+  /** Xây dựng auth response (AuthService). */
   private buildAuthResponse(user: User): AuthResponse {
     const payload: TokenPayload = {
       userId: user.id,
@@ -392,6 +411,7 @@ export class AuthService {
     };
   }
 
+  /** Sinh dữ liệu token (AuthService). */
   private generateToken(payload: TokenPayload, type: 'access' | 'refresh'): string {
     const now = Math.floor(Date.now() / 1000);
     const exp =
@@ -415,6 +435,7 @@ export class AuthService {
     return jwt.sign(jwtPayload, secret);
   }
 
+  /** Xử lý tác vụ to public (AuthService). */
   toPublic(user: User): UserPublicDto {
     const dto: UserPublicDto = {
       id: user.id,

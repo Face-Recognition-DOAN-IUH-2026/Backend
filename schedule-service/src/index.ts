@@ -21,6 +21,7 @@ app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'schedule-se
 
 app.use(errorHandler);
 
+/** Khởi chạy trong index. */
 async function start() {
   try {
     await AppDataSource.initialize();

@@ -42,22 +42,27 @@ export class BorrowRepository {
 
   // ==== Book delegation ====
 
+  /** Lấy thông tin book by isbn (BorrowRepository). */
   getBookByIsbn(isbn: string) {
     return this.bookRepo.getBookByIsbn(isbn);
   }
 
+  /** Lấy thông tin book by normalized isbn (BorrowRepository). */
   getBookByNormalizedIsbn(isbn: string) {
     return this.bookRepo.getBookByNormalizedIsbn(isbn);
   }
 
+  /** Lấy thông tin book by id (BorrowRepository). */
   getBookById(id: string) {
     return this.bookRepo.getBookById(id);
   }
 
+  /** Liệt kê danh sách books (BorrowRepository). */
   async listBooks(skip = 0, limit = 20, search?: string) {
     return this.bookRepo.listBooks(skip, limit, search);
   }
 
+  /** Tạo mới book (BorrowRepository). */
   async createBook(
     isbn: string,
     title: string,
@@ -81,6 +86,7 @@ export class BorrowRepository {
     return this.bookRepo.createBook(isbn, title, author, coverUrl, shelfLocation, extra);
   }
 
+  /** Xử lý tác vụ upsert book (BorrowRepository). */
   async upsertBook(
     isbn: string,
     title: string,
@@ -103,29 +109,35 @@ export class BorrowRepository {
     return this.bookRepo.upsertBook(isbn, title, author, coverUrl, extra);
   }
 
+  /** Cập nhật book (BorrowRepository). */
   async updateBook(bookId: string, fields: Partial<Pick<Book, 'title' | 'subtitle' | 'author' | 'coverUrl' | 'publisher' | 'publishedDate' | 'description' | 'pageCount' | 'categories' | 'averageRating' | 'language' | 'shelfLocation' | 'price'>>): Promise<Book | null> {
     return this.bookRepo.updateBook(bookId, fields);
   }
 
+  /** Lấy thông tin books by isbns (BorrowRepository). */
   async getBooksByIsbns(isbns: string[]) {
     return this.bookRepo.getBooksByIsbns(isbns);
   }
 
+  /** Xóa book and copies (BorrowRepository). */
   async deleteBookAndCopies(bookId: string): Promise<void> {
     await this.recordRepo.deleteBookAndCopiesRecords(bookId);
     await this.bookRepo.deleteBookAndCopies(bookId);
   }
 
+  /** Xử lý tác vụ bulk delete books (BorrowRepository). */
   async bulkDeleteBooks(bookIds: string[]): Promise<{ deleted: number; errors: string[] }> {
     // Preserve original behaviour: also delete borrow records for the books.
     await this.recordRepo.bulkDeleteBooksRecords(bookIds);
     return this.bookRepo.bulkDeleteBooks(bookIds);
   }
 
+  /** Xử lý tác vụ bulk update book prices (BorrowRepository). */
   async bulkUpdateBookPrices(bookIds: string[], price: number) {
     return this.bookRepo.bulkUpdateBookPrices(bookIds, price);
   }
 
+  /** Lấy thông tin aggregate stats (BorrowRepository). */
   async getAggregateStats() {
     const row = await this.copies.createQueryBuilder('copy')
       .select('COUNT(copy.id)', 'total')
@@ -141,6 +153,7 @@ export class BorrowRepository {
     return { totalCopies, availableCopies, borrowedCopies: totalCopies - availableCopies, outOfStockBooks };
   }
 
+  /** Lấy thông tin condition distribution (BorrowRepository). */
   async getConditionDistribution(): Promise<{
     conditions: Record<string, number>;
     statuses: Record<string, number>;
@@ -172,6 +185,7 @@ export class BorrowRepository {
     return { conditions, statuses, total_copies: total };
   }
 
+  /** Lấy thông tin condition attention (BorrowRepository). */
   async getConditionAttention(limit = 200): Promise<{
     summary: { minor_damage: number; major_damage: number; lost: number; maintenance: number; disposed: number; total: number };
     items: Array<{ copy: BookCopy; book: Book | null; recommendation: { action: string; label: string; reason: string } }>;
@@ -210,6 +224,7 @@ export class BorrowRepository {
     return { summary, items };
   }
 
+  /** Lấy thông tin inventory stats (BorrowRepository). */
   async getInventoryStats(): Promise<{
     books_total: number;
     copies_total: number;
@@ -316,22 +331,27 @@ export class BorrowRepository {
 
   // ==== Copy delegation ====
 
+  /** Lấy thông tin copy by barcode (BorrowRepository). */
   getCopyByBarcode(barcode: string) {
     return this.copyRepo.getCopyByBarcode(barcode);
   }
 
+  /** Lấy thông tin copy by id (BorrowRepository). */
   getCopyById(id: string) {
     return this.copyRepo.getCopyById(id);
   }
 
+  /** Lấy thông tin copies by ids (BorrowRepository). */
   async getCopiesByIds(ids: string[]): Promise<Map<string, BookCopy & { book: Book }>> {
     return this.copyRepo.getCopiesByIds(ids);
   }
 
+  /** Lấy thông tin available copy (BorrowRepository). */
   async getAvailableCopy(bookId: string) {
     return this.copyRepo.getAvailableCopy(bookId);
   }
 
+  /** Tạo mới copy (BorrowRepository). */
   async createCopy(
     bookId: string,
     barcode: string,
@@ -341,104 +361,129 @@ export class BorrowRepository {
     return this.copyRepo.createCopy(bookId, barcode, shelfLocation, options);
   }
 
+  /** Liệt kê danh sách copies by book (BorrowRepository). */
   listCopiesByBook(bookId: string) {
     return this.copyRepo.listCopiesByBook(bookId);
   }
 
+  /** Cập nhật copy (BorrowRepository). */
   async updateCopy(id: string, fields: { condition?: string; status?: string; shelfLocation?: string | null; barcode?: string }) {
     return this.copyRepo.updateCopy(id, fields);
   }
 
+  /** Tạo mới copies batch with skip (BorrowRepository). */
   async createCopiesBatchWithSkip(bookId: string, barcodes: string[], shelfLocation?: string | null) {
     return this.copyRepo.createCopiesBatchWithSkip(bookId, barcodes, shelfLocation);
   }
 
+  /** Thiết lập copy available (BorrowRepository). */
   async setCopyAvailable(copy: BookCopy, isAvailable: boolean) {
     return this.copyRepo.setCopyAvailable(copy, isAvailable);
   }
 
+  /** Đếm số lượng copies (BorrowRepository). */
   async countCopies(bookId: string, availableOnly = false) {
     return this.copyRepo.countCopies(bookId, availableOnly);
   }
 
+  /** Lấy thông tin copy barcodes by book id (BorrowRepository). */
   async getCopyBarcodesByBookId(bookId: string): Promise<string[]> {
     return this.copyRepo.getCopyBarcodesByBookId(bookId);
   }
 
+  /** Lấy thông tin max barcode number for book (BorrowRepository). */
   async getMaxBarcodeNumberForBook(book: Book) {
     return this.copyRepo.getMaxBarcodeNumberForBook(book);
   }
 
+  /** Lấy thông tin available copies by barcode desc (BorrowRepository). */
   async getAvailableCopiesByBarcodeDesc(bookId: string) {
     return this.copyRepo.getAvailableCopiesByBarcodeDesc(bookId);
   }
 
+  /** Xóa copies (BorrowRepository). */
   deleteCopies(copies: BookCopy[]) {
     return this.copyRepo.deleteCopies(copies);
   }
 
+  /** Lấy thông tin copies by barcodes (BorrowRepository). */
   async getCopiesByBarcodes(barcodes: string[]): Promise<Map<string, BookCopy & { book: Book }>> {
     return this.copyRepo.getCopiesByBarcodes(barcodes);
   }
 
+  /** Lấy thông tin copy counts by book ids (BorrowRepository). */
   async getCopyCountsByBookIds(bookIds: string[]): Promise<Map<string, { total: number; available: number }>> {
     return this.copyRepo.getCopyCountsByBookIds(bookIds);
   }
 
   // ==== BorrowRecord delegation ====
 
+  /** Lấy thông tin active borrow (BorrowRepository). */
   async getActiveBorrow(patronId: string, bookId: string) {
     return this.recordRepo.getActiveBorrow(patronId, bookId);
   }
 
+  /** Lấy thông tin active borrows by patron and book (BorrowRepository). */
   async getActiveBorrowsByPatronAndBook(patronId: string, bookId: string) {
     return this.recordRepo.getActiveBorrowsByPatronAndBook(patronId, bookId);
   }
 
+  /** Lấy thông tin active borrow by copy (BorrowRepository). */
   async getActiveBorrowByCopy(copyId: string) {
     return this.recordRepo.getActiveBorrowByCopy(copyId);
   }
 
+  /** Lấy thông tin borrow record by id (BorrowRepository). */
   getBorrowRecordById(id: string) {
     return this.recordRepo.getBorrowRecordById(id);
   }
 
+  /** Tìm kiếm unpaid fines (BorrowRepository). */
   async findUnpaidFines(): Promise<BorrowRecord[]> {
     return this.recordRepo.findUnpaidFines();
   }
 
+  /** Tìm kiếm unpaid fines by patron (BorrowRepository). */
   async findUnpaidFinesByPatron(patronId: string): Promise<BorrowRecord[]> {
     return this.recordRepo.findUnpaidFinesByPatron(patronId);
   }
 
+  /** Tìm kiếm fine records by ids (BorrowRepository). */
   async findFineRecordsByIds(ids: string[]): Promise<BorrowRecord[]> {
     return this.recordRepo.findFineRecordsByIds(ids);
   }
 
+  /** Lưu dữ liệu borrow records (BorrowRepository). */
   async saveBorrowRecords(records: BorrowRecord[]): Promise<BorrowRecord[]> {
     return this.recordRepo.saveBorrowRecords(records);
   }
 
+  /** Kiểm tra sự tồn tại unpaid fines for patron (BorrowRepository). */
   async hasUnpaidFinesForPatron(patronId: string): Promise<boolean> {
     return this.recordRepo.hasUnpaidFinesForPatron(patronId);
   }
 
+  /** Lấy thông tin all active borrows (BorrowRepository). */
   getAllActiveBorrows() {
     return this.recordRepo.getAllActiveBorrows();
   }
 
+  /** Đếm số lượng active borrows (BorrowRepository). */
   countActiveBorrows(patronId: string) {
     return this.recordRepo.countActiveBorrows(patronId);
   }
 
+  /** Lấy thông tin overdue borrows (BorrowRepository). */
   getOverdueBorrows(patronId: string) {
     return this.recordRepo.getOverdueBorrows(patronId);
   }
 
+  /** Lấy thông tin stats (BorrowRepository). */
   async getStats(): Promise<{ total: number; active: number; overdue: number }> {
     return this.recordRepo.getStats();
   }
 
+  /** Lấy thông tin finance stats (BorrowRepository). */
   async getFinanceStats(months = 6): Promise<{
     collected_total: number;
     by_method: { cash: number; qr: number; qr_code: number };
@@ -450,32 +495,39 @@ export class BorrowRepository {
     return this.recordRepo.getFinanceStats(months);
   }
 
+  /** Lấy thông tin borrows by patron (BorrowRepository). */
   getBorrowsByPatron(patronId: string, status?: string, limit = 200) {
     return this.recordRepo.getBorrowsByPatron(patronId, status, limit);
   }
 
+  /** Lấy thông tin active borrows by patron (BorrowRepository). */
   getActiveBorrowsByPatron(patronId: string) {
     return this.recordRepo.getActiveBorrowsByPatron(patronId);
   }
 
+  /** Tìm kiếm records by copy id (BorrowRepository). */
   async findRecordsByCopyId(copyId: string): Promise<BorrowRecord[]> {
     return this.recordRepo.findRecordsByCopyId(copyId);
   }
 
+  /** Kiểm tra sự tồn tại active borrows (BorrowRepository). */
   async hasActiveBorrows(bookId: string): Promise<boolean> {
     return this.recordRepo.hasActiveBorrows(bookId);
   }
 
+  /** Kiểm tra sự tồn tại active borrows for copy (BorrowRepository). */
   async hasActiveBorrowsForCopy(copyId: string): Promise<boolean> {
     return this.recordRepo.hasActiveBorrowsForCopy(copyId);
   }
 
+  /** Lấy thông tin records by slip id (BorrowRepository). */
   getRecordsBySlipId(slipId: string) {
     return this.recordRepo.getRecordsBySlipId(slipId);
   }
 
   // ==== Cross-entity: returns, copies disposal ====
 
+  /** Chèn dữ liệu condition history (BorrowRepository). */
   async insertConditionHistory(copyId: string, condition: string, changedBy?: string | null, note?: string | null) {
     const existing = await this.copies.findOne({ where: { id: copyId } });
     const row = this.conditionHistory.create({
@@ -488,6 +540,7 @@ export class BorrowRepository {
     return this.conditionHistory.save(row);
   }
 
+  /** Lấy thông tin barcode offsets by books (BorrowRepository). */
   async getBarcodeOffsetsByBooks(isbns: string[]) {
     if (!isbns.length) return new Map<string, number>();
     const rows = await this.copies.createQueryBuilder('copy')
@@ -508,6 +561,7 @@ export class BorrowRepository {
     return map;
   }
 
+  /** Lấy thông tin stats for books (BorrowRepository). */
   async getStatsForBooks(bookIds: string[]) {
     return this.bookRepo.getStatsForBooks(bookIds);
   }
@@ -554,6 +608,7 @@ export class BorrowRepository {
     return copy;
   }
 
+  /** Xử lý tác vụ dispose copy (BorrowRepository). */
   async disposeCopy(copyId: string): Promise<{ detached: number }> {
     const copy = await this.copies.findOne({ where: { id: copyId } });
     if (!copy) throw new HttpError(404, 'Bản sao không tồn tại');
@@ -569,6 +624,7 @@ export class BorrowRepository {
     return { detached: history.length };
   }
 
+  /** Xử lý tác vụ dispose copies (BorrowRepository). */
   async disposeCopies(copyIds: string[]): Promise<{ deleted: string[]; skipped: Array<{ copy_id: string; reason: string }> }> {
     const deleted: string[] = [];
     const skipped: Array<{ copy_id: string; reason: string }> = [];
@@ -585,20 +641,24 @@ export class BorrowRepository {
 
   // ==== BorrowSlip delegation ====
 
+  /** Lấy thông tin active slip (BorrowRepository). */
   getActiveSlip(slipId: string) {
     return this.slipRepo.getActiveSlip(slipId);
   }
 
+  /** Đóng kết nối slip if complete (BorrowRepository). */
   async closeSlipIfComplete(slipId: string) {
     return this.slipRepo.closeSlipIfComplete(slipId);
   }
 
+  /** Lấy thông tin slips by patron (BorrowRepository). */
   getSlipsByPatron(patronId: string, limit = 100) {
     return this.slipRepo.getSlipsByPatron(patronId, limit);
   }
 
   // ==== Cross-entity: borrow record / slip creation ====
 
+  /** Tạo mới borrow record (BorrowRepository). */
   async createBorrowRecord(patronId: string, bookId: string, copyId?: string | null, shelfLocation?: string | null) {
     const limits = await configService.getBorrowLimits();
     const dueAt = new Date(Date.now() + limits.maxBorrowDays * 24 * 60 * 60 * 1000);
@@ -617,6 +677,7 @@ export class BorrowRepository {
     return saved;
   }
 
+  /** Xử lý trả sách book (BorrowRepository). */
   async returnBook(record: BorrowRecord, returnedByUserId?: string | null, returnedByEmail?: string | null, returnMethod?: string | null, note?: string | null, payment?: PaymentFinalization) {
     record.returnAt = new Date();
     record.status = 'returned';
@@ -636,6 +697,7 @@ export class BorrowRepository {
     return saved;
   }
 
+  /** Tạo mới slip (BorrowRepository). */
   async createSlip(
     patronId: string,
     bookIds: string[],
@@ -714,6 +776,7 @@ export class BorrowRepository {
     }
   }
 
+  /** Lấy thông tin report stats (BorrowRepository). */
   async getReportStats(fromDate?: Date, toDate?: Date): Promise<{
     period: { from: string; to: string };
     circulation: {

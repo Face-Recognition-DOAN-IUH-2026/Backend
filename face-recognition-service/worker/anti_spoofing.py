@@ -13,6 +13,7 @@ DEFAULT_MOTION_MIN_DISPLACEMENT = 0.15
 
 
 def _env_float(name: str, default: float) -> float:
+    """Đọc biến môi trường kiểu float với giá trị dự phòng an toàn."""
     try:
         raw = os.environ.get(name)
         return float(raw) if raw not in (None, "") else default
@@ -104,6 +105,7 @@ def verify_challenge_motion(frames_kps: list) -> dict:
 
 
 def _local_binary_pattern(gray: np.ndarray, radius: int = 1, n_points: int = 8) -> np.ndarray:
+    """Tính ma trận Local Binary Pattern (LBP) phục vụ phân tích kết cấu da."""
     h, w = gray.shape
     lbp = np.zeros_like(gray, dtype=np.uint16)
     for i in range(n_points):
@@ -142,6 +144,7 @@ _UNIFORM_LUT = _uniform_bin_lookup(8)
 
 class AntiSpoofingAnalyzer:
     def analyze_lbp(self, face_roi: np.ndarray) -> dict:
+        """Phân tích entropy và phân bố LBP để phát hiện ảnh phẳng/màn hình."""
         gray = face_roi if face_roi.ndim == 2 else cv2.cvtColor(face_roi, cv2.COLOR_BGR2GRAY)
         lbp = _local_binary_pattern(gray, radius=1, n_points=8)
         # Map to 59 bins (0-57 uniform patterns, 58 non-uniform)
@@ -169,6 +172,7 @@ class AntiSpoofingAnalyzer:
         }
 
     def analyze_color_histogram(self, face_roi: np.ndarray) -> dict:
+        """Đánh giá phân bố màu RGB và dải sắc độ da HSV của vùng khuôn mặt."""
         scores = []
         for i in range(3):
             hist = cv2.calcHist([face_roi], [i], None, [256], [0, 256])
@@ -188,6 +192,7 @@ class AntiSpoofingAnalyzer:
         return {"color_score": color_score}
 
     def analyze_noise(self, face_roi: np.ndarray) -> dict:
+        """Đo phương sai nhiễu Laplacian để phân biệt da thật với ảnh in/làm mịn."""
         gray = cv2.cvtColor(face_roi, cv2.COLOR_BGR2GRAY)
         laplacian = cv2.Laplacian(gray, cv2.CV_64F)
         noise_var = float(np.var(laplacian))
@@ -202,6 +207,7 @@ class AntiSpoofingAnalyzer:
         return {"noise_score": noise_score, "noise_variance": noise_var}
 
     def analyze_fft(self, face_roi: np.ndarray) -> dict:
+        """Phân tích phổ tần số FFT để phát hiện nhiễu moiré từ màn hình."""
         gray = face_roi if face_roi.ndim == 2 else cv2.cvtColor(face_roi, cv2.COLOR_BGR2GRAY)
         f = np.fft.fft2(gray)
         fshift = np.fft.fftshift(f)
@@ -237,6 +243,7 @@ class AntiSpoofingAnalyzer:
         }
 
     def analyze_multi_scale(self, face_roi: np.ndarray) -> dict:
+        """Kiểm tra độ nhất quán sắc nét qua nhiều tỷ lệ ảnh (1.0, 0.5, 0.25)."""
         gray = cv2.cvtColor(face_roi, cv2.COLOR_BGR2GRAY)
         scales = [1.0, 0.5, 0.25]
         blur_scores = []
@@ -261,6 +268,7 @@ class AntiSpoofingAnalyzer:
         }
 
     def analyze_bounding_box(self, face_bbox: np.ndarray, img_width: int, img_height: int) -> dict:
+        """Đánh giá tỷ lệ khung hình và diện tích khuôn mặt so với toàn ảnh."""
         x1, y1, x2, y2 = face_bbox[0], face_bbox[1], face_bbox[2], face_bbox[3]
         fw = x2 - x1
         fh = y2 - y1
@@ -408,6 +416,7 @@ class AntiSpoofingAnalyzer:
         }
 
     def aggregate(self, breakdown: dict, insightface_score: float | None = None) -> dict:
+        """Tổng hợp điểm thành phần và quy tắc veto để kết luận liveness."""
         veto_reasons = []
         if (breakdown.get("has_bezel", False) or breakdown.get("bezel_veto", False)) and breakdown.get("long_lines", 0) >= 4:
             veto_reasons.append("SCREEN_BEZEL_DETECTED")

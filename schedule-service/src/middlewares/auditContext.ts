@@ -9,6 +9,7 @@ interface AuditContext {
 
 const storage = new AsyncLocalStorage<AuditContext>();
 
+/** Xử lý tác vụ audit context middleware (auditContext). */
 export function auditContextMiddleware(req: Request, _res: Response, next: NextFunction) {
   const ctx: AuditContext = {
     ipAddress: req.ip || req.socket.remoteAddress,
@@ -18,6 +19,7 @@ export function auditContextMiddleware(req: Request, _res: Response, next: NextF
   storage.run(ctx, () => next());
 }
 
+/** Lấy thông tin audit context (auditContext). */
 export function getAuditContext(): AuditContext | undefined {
   return storage.getStore();
 }

@@ -23,6 +23,7 @@ export class PriceValuationService {
   private bookRepo = () => AppDataSource.getRepository(Book);
   private recordRepo = () => AppDataSource.getRepository(BorrowRecord);
 
+  /** Xử lý tác vụ value book price (PriceValuationService). */
   async valueBookPrice(
     bookId: string,
     value: number,

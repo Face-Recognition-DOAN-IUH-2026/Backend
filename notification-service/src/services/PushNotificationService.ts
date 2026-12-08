@@ -9,6 +9,7 @@ import { getServiceToken } from '../../../shared/auth';
 export class PushNotificationService {
   private expo = new Expo();
 
+  /** Gửi to user (PushNotificationService). */
   async sendToUser(userId: string, notification: { title: string; body: string; data?: Record<string, any> }): Promise<void> {
     try {
       const tokens = await deviceTokenService.getTokensByUser(userId);
@@ -46,6 +47,7 @@ export class PushNotificationService {
     }
   }
 
+  /** Gửi bulk (PushNotificationService). */
   async sendBulk(userIds: string[], notification: { title: string; body: string; data?: Record<string, any> }): Promise<void> {
     try {
       // Chunk DB queries to avoid exhausting the connection pool
@@ -90,6 +92,7 @@ export class PushNotificationService {
     }
   }
 
+  /** Gửi hazard broadcast (PushNotificationService). */
   async sendHazardBroadcast(hazardData: {
     camera_id?: string;
     location?: string;
@@ -135,35 +138,6 @@ export class PushNotificationService {
         const role = userRoles[t.userId] || 'patron';
         const isStaff = role === 'admin' || role === 'staff';
 
-        if (isStaff) {
-          messages.push({
-            to: t.token,
-            title: `🚨 [PCCC] PHÁT HIỆN ${hazardData.hazard_type === 'smoke' ? 'KHÓI' : 'LỬA'} - ${locationStr.toUpperCase()}`,
-            body: `Camera ${hazardData.camera_id || 'PCCC'} phát hiện ${hazardText} tại ${locationStr} (Độ tin cậy: ${confPercent}%). Lực lượng PCCC lập tức kiểm tra hiện trường!`,
-            data: {
-              type: 'hazard_fire',
-              roleTarget: 'staff',
-              ...hazardData,
-            },
-            priority: 'high',
-            sound: 'default',
-            channelId: 'emergency',
-          });
-        } else {
-          messages.push({
-            to: t.token,
-            title: `🚨 CẢNH BÁO KHẨN CẤP: NGUY CƠ CHÁY TẠI ${locationStr.toUpperCase()}`,
-            body: `Hệ thống phát hiện ${hazardText} tại ${locationStr}. Độc giả vui lòng giữ bình tĩnh, di chuyển theo lối thoát hiểm gần nhất, TUYỆT ĐỐI KHÔNG dùng thang máy!`,
-            data: {
-              type: 'hazard_fire',
-              roleTarget: 'patron',
-              ...hazardData,
-            },
-            priority: 'high',
-            sound: 'default',
-            channelId: 'emergency',
-          });
-        }
       }
 
       const chunks = this.expo.chunkPushNotifications(messages);

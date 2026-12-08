@@ -18,6 +18,7 @@ export interface AnomalyDetectionResult {
 
 const logRepo = () => AppDataSource.getRepository(AccessLog);
 
+/** Xử lý tác vụ detect anomalies (AnomalyAlertService). */
 export async function detectAnomalies(
   patronId: string,
   timeWindowMinutes: number = 60
@@ -85,6 +86,7 @@ export async function detectAnomalies(
   };
 }
 
+/** Gửi anomaly alert (AnomalyAlertService). */
 export async function sendAnomalyAlert(
   alert: AnomalyAlert
 ): Promise<{ sent: boolean; alertId: string }> {
@@ -96,6 +98,7 @@ export async function sendAnomalyAlert(
   };
 }
 
+/** Xử lý anomaly detection (AnomalyAlertService). */
 export async function processAnomalyDetection(
   patronId: string
 ): Promise<{ processed: number; alerts: AnomalyAlert[] }> {

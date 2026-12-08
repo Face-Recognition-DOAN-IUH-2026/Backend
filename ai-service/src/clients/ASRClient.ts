@@ -9,10 +9,12 @@ export interface ASRResult {
 export class ASRClient {
   private mockMode: boolean;
 
+  /** Khởi tạo instance ASRClient. */
   constructor() {
     this.mockMode = config.asr?.provider === 'mock' || !config.asr?.apiKey;
   }
 
+  /** Xử lý tác vụ transcribe audio (ASRClient). */
   async transcribeAudio(audioBuffer: Buffer): Promise<ASRResult> {
     if (this.mockMode) {
       return this.mockTranscribe(audioBuffer);
@@ -21,6 +23,7 @@ export class ASRClient {
     return this.realTranscribe(audioBuffer);
   }
 
+  /** Xử lý tác vụ mock transcribe (ASRClient). */
   private async mockTranscribe(audioBuffer: Buffer): Promise<ASRResult> {
     // Mock transcription that returns a sample Vietnamese phrase
     const mockTranscripts = [
@@ -40,6 +43,7 @@ export class ASRClient {
     };
   }
 
+  /** Xử lý tác vụ real transcribe (ASRClient). */
   private async realTranscribe(audioBuffer: Buffer): Promise<ASRResult> {
     // TODO: Implement real ASR integration (Whisper API, NVIDIA NIM ASR)
     // For now, fall back to mock

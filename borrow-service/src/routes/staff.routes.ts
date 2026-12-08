@@ -20,14 +20,18 @@ import { findCopyByBarcode, sanitizeBarcode } from '../utils/barcode';
 
 const router = Router();
 router.use(auth);
-
+
+
+/** Xử lý tác vụ assert copy borrowable (staff.routes). */
 function assertCopyBorrowable(copy: { status?: string | null; condition?: string | null }) {
   const assessment = assessCopyBorrowability(copy);
   if (assessment.blocked) {
     throw new HttpError(409, assessment.reason || 'Bản sao không đủ điều kiện mượn');
   }
 }
-
+
+
+/** Lấy thông tin or create book and copy (staff.routes). */
 async function getOrCreateBookAndCopy(repo: BorrowRepository, barcode: string, isbn?: string) {
   const existingCopy = await findCopyByBarcode(repo, barcode);
   if (existingCopy) return { book: existingCopy.book || await repo.getBookById(existingCopy.bookId), copy: existingCopy };

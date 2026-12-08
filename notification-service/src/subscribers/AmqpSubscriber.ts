@@ -5,6 +5,7 @@ import { EmailService } from '../services/EmailService';
 
 const emailService = new EmailService();
 
+/** Khởi chạy amqp subscriber (AmqpSubscriber). */
 export async function startAmqpSubscriber(): Promise<void> {
   try {
     // Verify SMTP at startup — log warning instead of blocking

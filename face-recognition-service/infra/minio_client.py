@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 class MinioStorage:
     def __init__(self) -> None:
+        """Khởi tạo client MinIO và tự động tạo bucket lưu ảnh nếu chưa có."""
         self.client = Minio(
             settings.minio_endpoint,
             access_key=settings.minio_access_key,
@@ -32,6 +33,7 @@ class MinioStorage:
     def upload_image(
         self, object_name: str, data: bytes, content_type: str = "image/jpeg"
     ) -> None:
+        """Tải dữ liệu ảnh lên MinIO theo object_name."""
         self.client.put_object(
             self.bucket,
             object_name,
@@ -41,6 +43,7 @@ class MinioStorage:
         )
 
     def get_image(self, object_name: str) -> bytes:
+        """Tải nội dung byte của ảnh từ MinIO và đóng kết nối an toàn."""
         response = self.client.get_object(self.bucket, object_name)
         try:
             return response.read()
@@ -49,4 +52,5 @@ class MinioStorage:
             response.release_conn()
 
     def delete_image(self, object_name: str) -> None:
+        """Xóa tệp ảnh khỏi MinIO theo object_name."""
         self.client.remove_object(self.bucket, object_name)

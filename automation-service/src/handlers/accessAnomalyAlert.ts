@@ -2,6 +2,7 @@ import { accessClient, notificationClient, userClient } from '../clients/service
 
 const STALE_HOURS = 8;
 
+/** Xử lý tác vụ access anomaly alert (accessAnomalyAlert). */
 export async function accessAnomalyAlert(config: Record<string, any>): Promise<any> {
   let activePatrons;
   try {

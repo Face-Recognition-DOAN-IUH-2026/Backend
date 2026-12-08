@@ -40,6 +40,7 @@ _storage: MinioStorage | None = None
 # =============================================================================
 class CameraCircuitBreaker:
     def __init__(self, camera_id: str, threshold: int = 3, cooldown: float = 30.0):
+        """Khởi tạo bộ ngắt mạch (circuit breaker) theo từng camera để tránh nghẽn mạng."""
         self.camera_id = camera_id
         self.threshold = threshold
         self.cooldown = cooldown
@@ -48,6 +49,7 @@ class CameraCircuitBreaker:
         self._lock = threading.Lock()
 
     def can_execute(self) -> bool:
+        """Kiểm tra cho phép gọi dịch vụ hay đang mở mạch chờ hết cooldown."""
         with self._lock:
             if self.failures < self.threshold:
                 return True
@@ -57,18 +59,21 @@ class CameraCircuitBreaker:
             return False
 
     def record_failure(self):
+        """Ghi nhận một lần gọi lỗi và cập nhật thời điểm mở mạch."""
         with self._lock:
             self.failures += 1
             self.last_failure_time = time.time()
             logger.warning("Circuit breaker for %s opened (failures=%d)", self.camera_id, self.failures)
 
     def record_success(self):
+        """Đặt lại bộ đếm lỗi về 0 sau khi gọi dịch vụ thành công."""
         with self._lock:
             self.failures = 0
 
 _circuit_breakers: dict[str, CameraCircuitBreaker] = {}
 
 def _breaker_for(camera_id: str) -> CameraCircuitBreaker:
+    """Lấy hoặc tạo instance CameraCircuitBreaker tương ứng với camera_id."""
     if camera_id not in _circuit_breakers:
         _circuit_breakers[camera_id] = CameraCircuitBreaker(camera_id)
     return _circuit_breakers[camera_id]
@@ -89,6 +94,7 @@ def _get_service_auth_headers() -> dict:
     )
 
 def _call_user_service(method: str, path: str, camera_id: str = "unknown", **kwargs) -> dict | None:
+    """Gọi REST API nội bộ sang user-service kèm bảo vệ circuit breaker."""
     breaker = _breaker_for(camera_id)
     if not breaker.can_execute():
         logger.warning("Circuit breaker OPEN for camera %s, failing fast on user-service %s %s", camera_id, method, path)
@@ -109,6 +115,7 @@ def _call_user_service(method: str, path: str, camera_id: str = "unknown", **kwa
 
 
 def _get_user_via_api(user_id: str) -> dict | None:
+    """Lấy thông tin người dùng từ cache Redis (30s) hoặc user-service API."""
     try:
         from infra.redis_cache import redis_client as _rc
         cache_key = f"user:{user_id}"
@@ -132,6 +139,7 @@ def _get_user_via_api(user_id: str) -> dict | None:
 
 
 def _call_access_service(method: str, path: str, camera_id: str = "unknown", **kwargs) -> dict | None:
+    """Gọi REST API nội bộ sang access-service kèm bảo vệ circuit breaker."""
     breaker = _breaker_for(f"access-{camera_id}")
     if not breaker.can_execute():
         logger.warning("Circuit breaker OPEN for access-service camera %s, failing fast on %s %s", camera_id, method, path)
@@ -153,6 +161,7 @@ def _call_access_service(method: str, path: str, camera_id: str = "unknown", **k
 
 
 def _get_access_status(patron_id: str) -> dict | None:
+    """Tra cứu trạng thái vào/ra hiện tại (inside/outside) của độc giả."""
     return _call_access_service("GET", f"/internal/access/patrons/{patron_id}/status")
 
 
@@ -241,6 +250,7 @@ def _delete_temp_frame(object_key: str) -> None:
 
 
 def _get_milvus() -> MilvusClient:
+    """Lấy singleton MilvusClient dùng chung trong tiến trình Celery worker."""
     global _milvus
     if _milvus is None:
         _milvus = MilvusClient(
@@ -253,6 +263,7 @@ def _get_milvus() -> MilvusClient:
 
 
 def _get_storage() -> MinioStorage:
+    """Lấy singleton MinioStorage dùng chung trong tiến trình Celery worker."""
     global _storage
     if _storage is None:
         _storage = MinioStorage()
@@ -260,6 +271,7 @@ def _get_storage() -> MinioStorage:
 
 
 def _get_user_info(user_id: str) -> dict | None:
+    """Chuẩn hóa thông tin cơ bản của người dùng lấy từ user-service."""
     try:
         data = _get_user_via_api(user_id)
         if data:
@@ -318,6 +330,7 @@ def enroll_task(
     image_data: str | None = None,
     angle: str = "frontal",
 ) -> dict:
+    """Tác vụ Celery đăng ký 1 góc khuôn mặt: kiểm tra chất lượng, lưu Milvus và MinIO."""
     angle = angle or "frontal"
     logger.info("Enrolling user %s (angle=%s)", user_id, angle)
     try:
@@ -502,6 +515,7 @@ def batch_enroll_task(self, user_id: str, object_keys: list[str] | None = None) 
 
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
 def verify_task(self, user_id: str, object_key: str | None = None, image_data: str | None = None) -> dict:
+    """Tác vụ Celery xác thực khuôn mặt 1:1 cho user_id bằng tích vô hướng L2."""
     logger.info("Verifying user %s", user_id)
     try:
         patron_id = _get_patron_id_by_user_id(user_id) or user_id
@@ -550,6 +564,7 @@ def verify_task(self, user_id: str, object_key: str | None = None, image_data: s
 
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
 def identify_task(self, object_key: str | None = None, image_data: str | None = None) -> dict:
+    """Tác vụ Celery nhận diện khuôn mặt 1:N trên Milvus (top 5 ứng viên)."""
     logger.info("Identifying face")
     try:
         _, img = _resolve_image(object_key, image_data)
@@ -725,6 +740,7 @@ def _sync_face_login(raw_bytes: bytes) -> dict:
 
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
 def liveness_task(self, object_key: str | None = None, image_data: str | None = None) -> dict:
+    """Tác vụ Celery đánh giá thực thể sống (liveness) cho ảnh đầu vào."""
     logger.info("Running liveness check")
     try:
         _, img = _resolve_image(object_key, image_data)
@@ -881,6 +897,7 @@ def delete_user_task(self, user_id: str) -> dict:
 
 @celery_app.task(bind=True, name="enroll_face", max_retries=2, default_retry_delay=5)
 def enroll_face(self, patron_id: str, object_key: str, angle: str = "frontal") -> dict:
+    """Đăng ký 1 góc khuôn mặt cho độc giả: lưu Milvus, mã hóa MinIO và ghi PostgreSQL."""
     angle = angle or "frontal"
     logger.info("Enrolling face for patron %s (angle=%s)", patron_id, angle)
     try:
@@ -925,6 +942,7 @@ def enroll_face(self, patron_id: str, object_key: str, angle: str = "frontal") -
 
 
 def _get_face_match_threshold() -> float:
+    """Đọc ngưỡng cosine similarity khớp khuôn mặt từ biến môi trường hoặc cấu hình."""
     import os
     try:
         raw = os.environ.get("FACE_MATCH_THRESHOLD")
@@ -934,6 +952,7 @@ def _get_face_match_threshold() -> float:
 
 
 def _resolve_best_match(results: list[dict], threshold: float | None = None) -> dict | None:
+    """Bầu chọn ứng viên khớp tốt nhất từ kết quả tìm kiếm Milvus theo số phiếu và điểm."""
     from collections import Counter
     if not results:
         logger.debug("Milvus returned 0 results")
@@ -957,6 +976,7 @@ def _resolve_best_match(results: list[dict], threshold: float | None = None) -> 
 
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
 def identify_patron(self, object_key: str) -> dict:
+    """Nhận diện độc giả 1:N từ khung hình camera (CLAHE + liveness + tìm kiếm Milvus)."""
     logger.info("Identifying patron from camera frame")
     try:
         raw = _get_temp_frame(object_key)
@@ -1072,6 +1092,7 @@ def _is_patron_inside(patron_id: str) -> bool:
 
 
 def _publish_camera_event(data: dict) -> None:
+    """Đẩy sự kiện camera sang access-service kèm throttle Redis (1s) chống spam."""
     try:
         camera_id = data.get("camera_id", "unknown")
         status_val = data.get("status", "unknown")
@@ -1131,6 +1152,7 @@ def _publish_face_result(task_id: str, process_type: str, status: str, result: d
 
 
 def _get_redis_throttle():
+    """Lấy client Redis dùng cho cơ chế throttle sự kiện camera."""
     try:
         from infra.redis_cache import redis_client
         return redis_client
@@ -1405,6 +1427,7 @@ def _process_single_face(
 
 @celery_app.task(bind=True, name="process_camera_frame", max_retries=1, default_retry_delay=5)
 def process_camera_frame(self, camera_id: str, object_key: str) -> dict:
+    """Xử lý khung hình từ camera cổng: kiểm tra có người, CLAHE, phát hiện & nhận diện từng mặt."""
     logger.info("Processing camera frame from %s", camera_id)
     try:
         # Phase 4: Camera frames are Redis-only (no MinIO fallback)
@@ -1509,6 +1532,7 @@ def process_camera_frame(self, camera_id: str, object_key: str) -> dict:
 
 @celery_app.task(bind=True, name="verify_face", max_retries=2, default_retry_delay=5)
 def verify_face(self, patron_id: str, object_key: str) -> dict:
+    """Xác thực 1:1 tại cổng Kiosk (/kiosk/enter) và phát sự kiện mở cổng SSE nếu đạt ngưỡng."""
     logger.info("Verifying face for patron %s", patron_id)
     try:
         raw = _get_temp_frame(object_key)

@@ -8,6 +8,7 @@ cloudinary.config({
 });
 
 export class CloudinaryService {
+  /** Tải lên avatar (CloudinaryService). */
   async uploadAvatar(userId: string, buffer: Buffer, mimeType: string): Promise<string> {
     return new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
@@ -26,6 +27,7 @@ export class CloudinaryService {
     });
   }
 
+  /** Xóa avatar (CloudinaryService). */
   async deleteAvatar(userId: string): Promise<void> {
     try {
       await cloudinary.uploader.destroy(`avatars/${userId}`, { resource_type: 'image' });

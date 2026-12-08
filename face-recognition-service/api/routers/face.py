@@ -70,6 +70,7 @@ async def enroll_batch(
     consent_given: bool = Form(True),
     current_user: dict = Depends(get_current_user),
 ):
+    """Đăng ký khuôn mặt 4 góc (thẳng, phải, trái, cúi) bất đồng bộ qua Celery."""
     if not consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
@@ -101,6 +102,7 @@ async def verify(
     consent_given: bool = Form(True),
     current_user: dict = Depends(get_current_user),
 ):
+    """Xác thực khuôn mặt 1:1 theo target_user_id với cơ chế cooldown chống spam."""
     if not consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
@@ -122,6 +124,7 @@ async def identify(
     consent_given: bool = Form(True),
     current_user: dict = Depends(get_current_user),
 ):
+    """Nhận diện khuôn mặt 1:N trên Milvus thông qua hàng đợi Celery."""
     if not consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
@@ -143,6 +146,7 @@ async def liveness(
     consent_given: bool = Form(True),
     current_user: dict = Depends(get_current_user),
 ):
+    """Kiểm tra thực thể sống (liveness) bất đồng bộ cho ảnh đầu vào."""
     if not consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
@@ -167,6 +171,7 @@ async def process_image(
     target_user_id: str | None = Form(None),
     current_user: dict = Depends(get_current_user),
 ):
+    """Điều phối xử lý ảnh từ camera theo loại tác vụ (nhận diện, liveness, verify)."""
     if not consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
@@ -248,6 +253,7 @@ async def process_image_sync(
     # Validate image format
     import struct
     def validate_image_format(data: bytes) -> str:
+        """Kiểm tra magic bytes của ảnh (JPEG, PNG, WebP)."""
         if data[:3] == b'\xff\xd8\xff':
             return 'JPEG'
         if data[:8] == b'\x89PNG\r\n\x1a\n':
@@ -269,6 +275,7 @@ async def process_image_sync(
     import numpy as np
     
     def validate_image_dimensions(data: bytes) -> tuple[int, int]:
+        """Giải mã ảnh và kiểm tra kích thước không vượt quá 1280x1280."""
         arr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if arr is None:
             raise ValueError("Could not decode image")
@@ -432,5 +439,6 @@ async def delete_face(
     user_id: str,
     current_user: dict = Depends(require_role("admin")),
 ):
+    """Xóa toàn bộ vector khuôn mặt của người dùng trên Milvus (chỉ Admin)."""
     task = delete_user_task.delay(user_id=user_id)
     return {"job_id": task.id}

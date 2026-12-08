@@ -6,6 +6,7 @@ import { PaymentService } from '../services/PaymentService';
 import { lookupPatronsByIds } from '../clients/UserServiceClient';
 import { verifySepayAuth } from './sepay.routes';
 
+/** Tạo mới payment router (payment.routes). */
 export function createPaymentRouter(service: PaymentService = new PaymentService()): Router {
   const router = Router();
 

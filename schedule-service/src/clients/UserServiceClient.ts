@@ -24,6 +24,7 @@ const CACHE_TTL_MS = 60_000; // 60 seconds
 export class UserServiceClient {
   private cache = new Map<string, CacheEntry<any>>();
 
+  /** Lấy thông tin from cache (UserServiceClient). */
   private getFromCache<T>(key: string): T | undefined {
     const entry = this.cache.get(key);
     if (!entry) return undefined;
@@ -34,6 +35,7 @@ export class UserServiceClient {
     return entry.data as T;
   }
 
+  /** Thiết lập in cache (UserServiceClient). */
   private setInCache<T>(key: string, data: T, ttlMs = CACHE_TTL_MS): void {
     this.cache.set(key, {
       data,
@@ -41,6 +43,7 @@ export class UserServiceClient {
     });
   }
 
+  /** Lấy thông tin json (UserServiceClient). */
   private async getJson<T>(path: string): Promise<T> {
     const cached = this.getFromCache<T>(path);
     if (cached !== undefined) {
@@ -90,10 +93,12 @@ export class UserServiceClient {
     }
   }
 
+  /** Lấy thông tin staff (UserServiceClient). */
   async getStaff(id: string): Promise<StaffUser | null> {
     return this.getJson<StaffUser | null>(`/internal/users/${id}`);
   }
 
+  /** Liệt kê danh sách staff (UserServiceClient). */
   async listStaff(ids?: string[]): Promise<StaffUser[]> {
     // If we have cached the full list of staff, serve any ids query directly from cache
     const fullStaffList = this.getFromCache<StaffUser[]>('/internal/staff');
@@ -111,6 +116,7 @@ export class UserServiceClient {
     return result;
   }
 
+  /** Middleware kiểm tra quyền active staff (UserServiceClient). */
   async requireActiveStaff(id: string): Promise<StaffUser> {
     const user = await this.getStaff(id);
     if (!user || ['patron', 'user'].includes((user.role || '').toLowerCase()) || user.status !== 'active') {

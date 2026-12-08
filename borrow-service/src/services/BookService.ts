@@ -7,10 +7,12 @@ import { fetchGoogleBooks } from '../clients/GoogleBooksClient';
 export class BookService {
   private repo: BorrowRepository;
 
+  /** Khởi tạo instance BookService. */
   constructor() {
     this.repo = new BorrowRepository();
   }
 
+  /** Lấy thông tin or create by isbn (BookService). */
   async getOrCreateByIsbn(isbn: string) {
     let book = await this.repo.getBookByIsbn(isbn.trim());
     if (!book) {
@@ -34,6 +36,7 @@ export class BookService {
     return serializeBookWithStats(book, total, available);
   }
 
+  /** Liệt kê danh sách books (BookService). */
   async listBooks(skip: number = 0, limit: number = 20, search?: string) {
     const { items, total, stats } = await this.repo.listBooks(skip, limit, search);
     const aggregateStats = await this.repo.getAggregateStats();
@@ -49,6 +52,7 @@ export class BookService {
     };
   }
 
+  /** Tìm kiếm books (BookService). */
   async searchBooks(query: string) {
     const { items, stats } = await this.repo.listBooks(0, 20, query);
     return items.map((book) => {
@@ -57,6 +61,7 @@ export class BookService {
     });
   }
 
+  /** Lấy thông tin book by id (BookService). */
   async getBookById(bookId: string) {
     const book = await this.repo.getBookById(bookId);
     if (!book) throw new HttpError(404, 'Sách không tồn tại');
@@ -65,6 +70,7 @@ export class BookService {
     return serializeBookWithStats(book, total, available);
   }
 
+  /** Cập nhật book (BookService). */
   async updateBook(bookId: string, fields: Record<string, any>) {
     const book = await this.repo.getBookById(bookId);
     if (!book) throw new HttpError(404, 'Khong tim thay sach');
@@ -92,6 +98,7 @@ export class BookService {
     return serializeBookWithStats(updated, total, available);
   }
 
+  /** Xử lý tác vụ adjust quantity (BookService). */
   async adjustQuantity(bookId: string, quantity: number) {
     const book = await this.repo.getBookById(bookId);
     if (!book) throw new HttpError(404, 'Khong tim thay sach');
@@ -117,12 +124,14 @@ export class BookService {
     return serializeBookWithStats(book, nextTotal, nextAvailable);
   }
 
+  /** Xử lý tác vụ bulk delete books (BookService). */
   async bulkDeleteBooks(bookIds: string[]) {
     if (bookIds.length > 50) throw new HttpError(400, 'Toi da 50 sach mot lan');
     const result = await this.repo.bulkDeleteBooks(bookIds);
     return { ...result, success: result.deleted > 0 && result.errors.length === 0 };
   }
 
+  /** Liệt kê danh sách barcodes (BookService). */
   async listBarcodes(bookId?: string, availableOnly: boolean = false) {
     const qb = this.repo.copies.createQueryBuilder('copy').orderBy('copy.createdAt', 'DESC').limit(200);
     if (bookId) qb.andWhere('copy.bookId = :bookId', { bookId });
@@ -131,6 +140,7 @@ export class BookService {
     return copies.map(serializeCopy);
   }
 
+  /** Xuất dữ liệu books (BookService). */
   async exportBooks() {
     const MAX_EXPORT = 10000;
     const { items } = await this.repo.listBooks(0, MAX_EXPORT);
@@ -150,6 +160,7 @@ export class BookService {
     return { workbook: wb, filename: 'books_export.xlsx' };
   }
 
+  /** Lấy thông tin template (BookService). */
   async getTemplate() {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Books Import');

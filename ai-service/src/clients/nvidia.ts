@@ -46,18 +46,21 @@ export interface StreamChatOptions {
  * The caller must degrade to a non-streamed call and the legacy regex tool parser.
  */
 export class NativeToolsUnsupportedError extends Error {
+  /** Khởi tạo instance NativeToolsUnsupportedError. */
   constructor(message: string) {
     super(message);
     this.name = 'NativeToolsUnsupportedError';
   }
 }
 
+/** Kiểm tra trạng thái tools rejection (nvidia). */
 function isToolsRejection(error: any, sentTools: boolean): boolean {
   if (!sentTools) return false;
   const status = error?.response?.status;
   return status === 400 || status === 404;
 }
 
+/** Xử lý tác vụ delay (nvidia). */
 function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -264,6 +267,7 @@ class NvidiaNIMClient implements LLMClient {
   private model: string;
   private providerName: string;
 
+  /** Khởi tạo instance NvidiaNIMClient. */
   constructor() {
     const llm = primaryLlm();
     this.model = llm.model;
@@ -279,6 +283,7 @@ class NvidiaNIMClient implements LLMClient {
     });
   }
 
+  /** Tạo mới chat completion (NvidiaNIMClient). */
   async createChatCompletion(
     messages: ChatMessage[],
     options: { temperature?: number; maxTokens?: number } = {}
@@ -343,6 +348,7 @@ class NvidiaNIMClient implements LLMClient {
     throw new Error(`${this.providerName} request failed after ${this.maxRetries} attempts: ${lastError?.message}`);
   }
 
+  /** Xử lý tác vụ stream chat completion (NvidiaNIMClient). */
   async *streamChatCompletion(
     messages: ChatMessage[],
     options: StreamChatOptions = {}
@@ -362,6 +368,7 @@ class NvidiaNIMClient implements LLMClient {
     yield* emitStreamEvents(rawStream, Boolean(tools && tools.length > 0));
   }
 
+  /** Xử lý tác vụ delay (NvidiaNIMClient). */
   private delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
@@ -371,6 +378,7 @@ class OpenRouterClient implements LLMClient {
   private client: AxiosInstance;
   private maxRetries: number = 2;
 
+  /** Khởi tạo instance OpenRouterClient. */
   constructor() {
     this.client = axios.create({
       baseURL: config.openRouter.baseUrl,
@@ -384,6 +392,7 @@ class OpenRouterClient implements LLMClient {
     });
   }
 
+  /** Tạo mới chat completion (OpenRouterClient). */
   async createChatCompletion(
     messages: ChatMessage[],
     options: { temperature?: number; maxTokens?: number } = {}
@@ -448,6 +457,7 @@ class OpenRouterClient implements LLMClient {
     throw new Error(`OpenRouter request failed after ${this.maxRetries} attempts: ${lastError?.message}`);
   }
 
+  /** Xử lý tác vụ stream chat completion (OpenRouterClient). */
   async *streamChatCompletion(
     messages: ChatMessage[],
     options: StreamChatOptions = {}
@@ -467,11 +477,13 @@ class OpenRouterClient implements LLMClient {
     yield* emitStreamEvents(rawStream, Boolean(tools && tools.length > 0));
   }
 
+  /** Xử lý tác vụ delay (OpenRouterClient). */
   private delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 }
 
+/** Xây dựng anthropic payload (nvidia). */
 export function buildAnthropicPayload(
   messages: ChatMessage[],
   model: string,
@@ -523,6 +535,7 @@ export class AnthropicMessagesClient implements LLMClient {
   private model: string;
   private providerName: string;
 
+  /** Khởi tạo instance AnthropicMessagesClient. */
   constructor() {
     const anthropic = config.anthropic || {
       baseUrl: 'https://1gw.gwai.cloud/v1/messages',
@@ -543,6 +556,7 @@ export class AnthropicMessagesClient implements LLMClient {
     });
   }
 
+  /** Tạo mới chat completion (AnthropicMessagesClient). */
   async createChatCompletion(
     messages: ChatMessage[],
     options: { temperature?: number; maxTokens?: number } = {}
@@ -586,6 +600,7 @@ export class AnthropicMessagesClient implements LLMClient {
     throw new Error(`${this.providerName} request failed after ${this.maxRetries} attempts: ${lastError?.message}`);
   }
 
+  /** Xử lý tác vụ stream chat completion (AnthropicMessagesClient). */
   async *streamChatCompletion(
     messages: ChatMessage[],
     options: StreamChatOptions = {}
@@ -668,6 +683,7 @@ export class AnthropicMessagesClient implements LLMClient {
 }
 
 class MockLLMClient implements LLMClient {
+  /** Tạo mới chat completion (MockLLMClient). */
   async createChatCompletion(
     messages: ChatMessage[],
     _options: { temperature?: number; maxTokens?: number } = {}
@@ -717,6 +733,7 @@ class FallbackLLMClient implements LLMClient {
   private fallbacks: Array<{ name: string; client: LLMClient }> = [];
   private primaryName: string;
 
+  /** Khởi tạo instance FallbackLLMClient. */
   constructor() {
     if (config.ai.mockMode) {
       this.primary = new MockLLMClient();
@@ -754,6 +771,7 @@ class FallbackLLMClient implements LLMClient {
     this.fallbacks = providers.slice(1);
   }
 
+  /** Tạo mới chat completion (FallbackLLMClient). */
   async createChatCompletion(
     messages: ChatMessage[],
     options: { temperature?: number; maxTokens?: number } = {}
@@ -788,6 +806,7 @@ class FallbackLLMClient implements LLMClient {
    */
   private toolsUnsupported = false;
 
+  /** Xử lý tác vụ degraded done (FallbackLLMClient). */
   private async degradedDone(
     messages: ChatMessage[],
     options: StreamChatOptions
@@ -799,6 +818,7 @@ class FallbackLLMClient implements LLMClient {
     return { type: 'done', content, toolCalls: [] };
   }
 
+  /** Xử lý tác vụ stream chat completion (FallbackLLMClient). */
   async *streamChatCompletion(
     messages: ChatMessage[],
     options: StreamChatOptions = {}
