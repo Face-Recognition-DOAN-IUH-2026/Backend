@@ -82,7 +82,8 @@ export class ReturnService {
     return serializeBorrowRecord(record);
   }
 
-  /** Thủ thư nhận trả sách theo mã sinh viên và mã vạch/ISBN, kiểm tra bản ghi đang mượn, tính phạt và phát sự kiện trả sách. */
+  /* [DISABLED - Mobile Staff only]
+  /** Thủ thư nhận trả sách theo mã sinh viên và mã vạch/ISBN, kiểm tra bản ghi đang mượn, tính phạt và phát sự kiện trả sách. * /
   async returnByPatron(studentCode: string, barcodeOrIsbn: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
     const returnCondition = normalizeCondition(condition);
     const patron = patronSummary(await lookupPatronByStudentCode(studentCode));
@@ -139,6 +140,7 @@ export class ReturnService {
 
     return serializeBorrowRecord(record);
   }
+  */
 
   /** Xử lý trả hàng loạt nhiều cuốn sách của một độc giả và trả về kết quả thành công/thất bại cho từng mục. */
   async batchReturn(studentCode: string, items: Array<{ barcode_or_isbn: string; condition?: string | null; note?: string | null; is_paid_immediately?: boolean; payment_method?: string }>, userId?: string | null, userEmail?: string | null) {

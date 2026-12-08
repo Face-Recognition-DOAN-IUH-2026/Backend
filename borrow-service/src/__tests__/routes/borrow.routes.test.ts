@@ -374,7 +374,7 @@ describe('Borrow Routes', () => {
   describe('POST /borrow/staff/slip/create', () => {
     it('should return 403 for patron role', async () => {
       const response = await request(app)
-        .post('/borrow/staff/slip/create')
+        .post('/borrow/slip/create')
         .set('Authorization', 'Bearer test-token').set('x-test-role', 'patron')
         .send({ patron_id: PATRON_UUID, items: [{ barcode: 'LIB-001' }] });
 
@@ -383,7 +383,7 @@ describe('Borrow Routes', () => {
 
     it('should return 400 for invalid body', async () => {
       const response = await request(app)
-        .post('/borrow/staff/slip/create')
+        .post('/borrow/slip/create')
         .set('Authorization', 'Bearer test-token').set('x-test-role', 'staff')
         .send({});
 
@@ -501,7 +501,7 @@ describe('Borrow Routes', () => {
   describe('POST /borrow/staff-return', () => {
     it('should return 403 for patron role', async () => {
       const response = await request(app)
-        .post('/borrow/staff-return')
+        .post('/borrow/return')
         .set('Authorization', 'Bearer test-token').set('x-test-role', 'patron')
         .send({ barcode: 'LIB-001' });
 
@@ -512,7 +512,7 @@ describe('Borrow Routes', () => {
       mockBorrowRepo.getCopyByBarcode = jest.fn().mockResolvedValue(null);
 
       const response = await request(app)
-        .post('/borrow/staff-return')
+        .post('/borrow/return')
         .set('Authorization', 'Bearer test-token').set('x-test-role', 'staff')
         .send({ barcode: 'INVALID' });
 

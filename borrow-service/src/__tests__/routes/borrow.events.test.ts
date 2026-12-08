@@ -171,7 +171,7 @@ describe('Borrow Event Publishing', () => {
       mockRepo.copies.save = jest.fn().mockResolvedValue(undefined);
 
       const res = await request(app)
-        .post('/borrow/staff/slip/confirm')
+        .post('/borrow/slip/confirm')
         .set('Authorization', 'Bearer fake-token')
         .set('X-Test-Role', 'staff')
         .send({
@@ -205,7 +205,7 @@ describe('Borrow Event Publishing', () => {
       mockRepo.getBookById = jest.fn().mockResolvedValue(mockBook);
 
       const res = await request(app)
-        .post('/borrow/staff/slip/create')
+        .post('/borrow/slip/create')
         .set('Authorization', 'Bearer fake-token')
         .set('X-Test-Role', 'staff')
         .send({
@@ -234,7 +234,7 @@ describe('Borrow Event Publishing', () => {
       mockRepo.setCopyAvailable = jest.fn().mockResolvedValue(undefined);
 
       const res = await request(app)
-        .post('/borrow/staff-return')
+        .post('/borrow/return')
         .set('Authorization', 'Bearer fake-token')
         .set('X-Test-Role', 'staff')
         .send({ barcode: 'LIB-9780123456789-001' });
@@ -246,6 +246,7 @@ describe('Borrow Event Publishing', () => {
       }));
     });
 
+    /* [DISABLED - Mobile Staff only]
     it('POST /borrow/staff-return/by-patron should publish book.returned', async () => {
       const mockBook = createMockBook();
       const mockRecord = createMockRecord({ returnAt: null, status: 'borrowed' });
@@ -268,6 +269,7 @@ describe('Borrow Event Publishing', () => {
         patronId: PATRON_UUID,
       }));
     });
+    */
 
     it('POST /borrow/staff-return/record/:record_id should publish book.returned', async () => {
       const mockRecord = createMockRecord({ returnAt: null, status: 'borrowed' });
@@ -276,7 +278,7 @@ describe('Borrow Event Publishing', () => {
       mockRepo.setCopyAvailable = jest.fn().mockResolvedValue(undefined);
 
       const res = await request(app)
-        .post(`/borrow/staff-return/record/${mockRecord.id}`)
+        .post(`/borrow/return/record/${mockRecord.id}`)
         .set('Authorization', 'Bearer fake-token')
         .set('X-Test-Role', 'staff')
         .send({});
