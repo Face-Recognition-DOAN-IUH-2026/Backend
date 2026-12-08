@@ -20,6 +20,8 @@ export interface PatronPublicDto {
   membershipExpiry: string | null;
   membership_expiry?: string | null;
   status: string;
+  suspendedReason?: string | null;
+  suspended_reason?: string | null;
   currentStatus: string;
   current_status?: string;
   createdAt: Date;
