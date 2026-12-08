@@ -532,7 +532,6 @@ function parseBookCard(finalResponse: string): Record<string, any> | null {
 
 export interface CompanionMessageInput {
   message?: string;
-  audioBase64?: string;
   sessionId: string;
   role: string;
   patronId: string;
@@ -558,16 +557,7 @@ export async function* processCompanionMessage(
   const memoryService = new MemoryService();
   const ttsClient = new TTSClient();
 
-  let message = input.message || '';
-
-  if (input.audioBase64 && !message) {
-    const { ASRClient } = await import('../clients/ASRClient');
-    const asrClient = new ASRClient();
-    const audioBuffer = Buffer.from(input.audioBase64, 'base64');
-    const result = await asrClient.transcribeAudio(audioBuffer);
-    message = result.transcript;
-    yield { type: 'text', data: { content: `[Voice] ${message}` } };
-  }
+  const message = input.message || '';
 
   let memories: Record<string, string> = {};
   try {

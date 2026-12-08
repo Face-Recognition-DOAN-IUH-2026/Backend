@@ -78,10 +78,4 @@ export const config = {
     provider: process.env.TTS_PROVIDER || 'mock',
     apiKey: process.env.TTS_API_KEY || '',
   },
-
-  // ASR (Automatic Speech Recognition)
-  asr: {
-    provider: process.env.ASR_PROVIDER || 'mock',
-    apiKey: process.env.ASR_API_KEY || '',
-  },
 };

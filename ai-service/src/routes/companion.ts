@@ -7,14 +7,13 @@ const router = Router();
 
 router.post('/stream', async (req: AuthRequest, res: Response) => {
   try {
-    const { message, audioBase64, sessionId } = req.body as {
+    const { message, sessionId } = req.body as {
       message?: string;
-      audioBase64?: string;
       sessionId?: string;
     };
 
-    if ((!message || typeof message !== 'string') && !audioBase64) {
-      res.status(400).json({ error: 'message or audioBase64 is required' });
+    if (!message || typeof message !== 'string') {
+      res.status(400).json({ error: 'message is required' });
       return;
     }
 
@@ -92,8 +91,7 @@ router.post('/stream', async (req: AuthRequest, res: Response) => {
     let streamedText = '';
 
     for await (const chunk of processCompanionMessage({
-      message: message || undefined,
-      audioBase64: audioBase64 || undefined,
+      message,
       sessionId: session.id,
       role,
       patronId: effectivePatronId,
