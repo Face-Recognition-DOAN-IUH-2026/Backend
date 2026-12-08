@@ -6,14 +6,12 @@ import {
   StaffSchedule,
   StaffScheduleTemplate,
   StaffShift,
-  StaffShiftPreference,
   GeofenceConfig,
 } from '../entities';
 import { UserServiceClient } from '../clients/UserServiceClient';
 import { ZoneService } from './zoneService';
 import { ShiftService } from './shiftService';
 import { TemplateService } from './templateService';
-import { PreferenceService } from './preferenceService';
 import { AuditService } from './auditService';
 import { GeofenceService } from './geofenceService';
 import { AttendanceService } from './attendanceService';
@@ -43,7 +41,6 @@ export class ScheduleService {
   private schedules = AppDataSource.getRepository(StaffSchedule);
   private attendance = AppDataSource.getRepository(StaffAttendance);
   private audit = AppDataSource.getRepository(ScheduleAuditLog);
-  private preferences = AppDataSource.getRepository(StaffShiftPreference);
   private geofence = AppDataSource.getRepository(GeofenceConfig);
   private users = new UserServiceClient();
 
@@ -52,14 +49,13 @@ export class ScheduleService {
   private zoneSvc = new ZoneService(this.zones, this.schedules, this.templates, this.audit);
   private shiftSvc = new ShiftService(this.shifts, this.schedules, this.templates, this.audit);
   private templateSvc = new TemplateService(this.users, this.templates, this.shifts, this.zones, this.audit);
-  private preferenceSvc = new PreferenceService(this.preferences, this.shifts, this.zones, this.audit);
   private auditSvc = new AuditService(this.audit, this.users, this.shifts, this.zones);
   private geofenceSvc = new GeofenceService(this.geofence, this.zones, this.schedules, this.audit);
   private attendanceSvc = new AttendanceService(
     this.attendance, this.schedules, this.shifts, this.geofence, this.audit, this.users, this.geofenceSvc,
   );
   private assignmentSvc = new AssignmentService(
-    this.schedules, this.shifts, this.zones, this.templates, this.attendance, this.preferences, this.audit, this.users,
+    this.schedules, this.shifts, this.zones, this.templates, this.attendance, this.audit, this.users,
   );
 
   /** Liệt kê danh sách staff (ScheduleService). */
@@ -130,31 +126,6 @@ export class ScheduleService {
   /** Xóa template (ScheduleService). */
   async deleteTemplate(actorId: string, id: string) {
     return this.templateSvc.deleteTemplate(actorId, id);
-  }
-
-  /** Liệt kê danh sách preferences (ScheduleService). */
-  async listPreferences(staffId?: string, page?: number, limit?: number) {
-    return this.preferenceSvc.listPreferences(staffId, page, limit);
-  }
-
-  /** Tạo mới preference (ScheduleService). */
-  async createPreference(actorId: string, body: { staffId: string; shiftId: string; zoneId: string; priority?: number }) {
-    return this.preferenceSvc.createPreference(actorId, body);
-  }
-
-  /** Xóa preference (ScheduleService). */
-  async deletePreference(actorId: string, id: string) {
-    return this.preferenceSvc.deletePreference(actorId, id);
-  }
-
-  /** Lấy thông tin preferences for staff (ScheduleService). */
-  async getPreferencesForStaff(staffId: string) {
-    return this.preferenceSvc.getPreferencesForStaff(staffId);
-  }
-
-  /** Lấy thông tin preference by id (ScheduleService). */
-  async getPreferenceById(id: string) {
-    return this.preferenceSvc.getPreferenceById(id);
   }
 
   /** Sinh dữ liệu from template (ScheduleService). */

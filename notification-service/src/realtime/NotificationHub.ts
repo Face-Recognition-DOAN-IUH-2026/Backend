@@ -131,44 +131,6 @@ export class NotificationHub {
     const signature = config.serviceJwtSecret ? signPayload(body, config.serviceJwtSecret) : '';
     await amqpClient.publishFanout(EXCHANGE, { ...body, signature });
   }
-
-  /** Phát thông báo hazard (NotificationHub). */
-  async broadcastHazard(hazardData: any) {
-    const payload = JSON.stringify({
-      event: 'hazard_alert',
-      type: 'hazard_fire',
-      data: hazardData,
-      timestamp: new Date().toISOString(),
-    });
-
-    // 1. Broadcast tới tất cả WebSocket clients đang kết nối
-    for (const [userId, wsSet] of this.wsClients.entries()) {
-      for (const ws of wsSet) {
-        if (ws.readyState === WebSocket.OPEN) {
-          try {
-            ws.send(payload);
-          } catch (err) {
-            console.error('[NotificationHub] broadcastHazard WS send failed:', err);
-          }
-        }
-      }
-    }
-
-    // 2. Broadcast tới tất cả SSE clients đang kết nối
-    for (const [userId, sseSet] of this.sseClients.entries()) {
-      for (const client of sseSet) {
-        try {
-          client.write(`event: hazard_alert\n`);
-          client.write(`data: ${payload}\n\n`);
-        } catch (err) {
-          console.error('[NotificationHub] broadcastHazard SSE write failed:', err);
-        }
-      }
-    }
-
-    // 3. Gửi Push Notification tới toàn bộ thiết bị điện thoại qua Expo Push Service
-    await pushNotificationService.sendHazardBroadcast(hazardData);
-  }
 }
 
 export const notificationHub = new NotificationHub();

@@ -21,12 +21,6 @@ const asyncHandler = (
 };
 
 const idParam = z.object({ id: z.string().uuid() });
-const preferenceSchema = z.object({
-  staffId: z.string().uuid().optional(),
-  shiftId: z.string().uuid(),
-  zoneId: z.string().uuid(),
-  priority: z.number().int().min(1).max(10).optional(),
-});
 const latLngSchema = z.object({
   lat: z.number().finite().min(-90).max(90),
   lng: z.number().finite().min(-180).max(180),
@@ -446,107 +440,6 @@ router.put('/templates/:id', requireDynamicPermission('schedules', 'update'), as
 router.delete('/templates/:id', requireDynamicPermission('schedules', 'delete'), asyncHandler(async (req, res) => {
   const { id } = idParam.parse(req.params);
   res.json(await scheduleService.deleteTemplate(req.user!.userId, id));
-}));
-/**
- * @swagger
- * /schedules/preferences:
- *   get:
- *     summary: List staff preferences
- *     tags: [Schedule]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: query
- *         name: staff_id
- *         schema:
- *           type: string
- *         description: Filter by staff ID
- *     responses:
- *       200:
- *         description: Preferences retrieved
- */
-router.get('/preferences', requireDynamicPermission('schedules', 'read'), asyncHandler(async (req, res) => {
-  res.json(await scheduleService.listPreferences(
-    req.query.staff_id as string | undefined,
-    req.query.page ? parseInt(req.query.page as string, 10) : undefined,
-    req.query.limit ? parseInt(req.query.limit as string, 10) : undefined,
-  ));
-}));
-/**
- * @swagger
- * /schedules/preferences:
- *   post:
- *     summary: Create a staff preference
- *     tags: [Schedule]
- *     security:
- *       - bearerAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               staffId:
- *                 type: string
- *                 format: uuid
- *               shiftId:
- *                 type: string
- *                 format: uuid
- *               zoneId:
- *                 type: string
- *                 format: uuid
- *               priority:
- *                 type: integer
- *     responses:
- *       201:
- *         description: Preference created
- */
-router.post('/preferences', requireRole('admin', 'staff'), asyncHandler(async (req, res) => {
-  const isAdmin = req.user!.role === 'admin';
-  const parsed = preferenceSchema.parse(req.body);
-  const body = {
-    staffId: isAdmin ? (parsed.staffId || req.user!.userId) : req.user!.userId,
-    shiftId: parsed.shiftId,
-    zoneId: parsed.zoneId,
-    priority: parsed.priority,
-  };
-  res.status(201).json(await scheduleService.createPreference(req.user!.userId, body));
-}));
-/**
- * @swagger
- * /schedules/preferences/{id}:
- *   delete:
- *     summary: Delete a staff preference
- *     tags: [Schedule]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *     responses:
- *       200:
- *         description: Preference deleted
- */
-router.delete('/preferences/:id', requireRole('admin', 'staff'), asyncHandler(async (req, res) => {
-  const { id } = idParam.parse(req.params);
-  const isAdmin = req.user!.role === 'admin';
-  if (!isAdmin) {
-    const pref = await scheduleService.getPreferenceById(id);
-    if (!pref) {
-      res.status(404).json({ error: 'Preference not found' });
-      return;
-    }
-    if (pref.staffId !== req.user!.userId) {
-      res.status(403).json({ error: 'Forbidden' });
-      return;
-    }
-  }
-  res.json(await scheduleService.deletePreference(req.user!.userId, id));
 }));
 /**
  * @swagger

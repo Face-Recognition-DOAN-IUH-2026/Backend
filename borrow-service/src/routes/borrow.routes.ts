@@ -234,6 +234,9 @@ router.post('/', requireRole(['patron', 'admin', 'staff']), async (req: AuthRequ
     const { record } = await AppDataSource.transaction(async (manager) => {
       if (await repo.getActiveBorrow(userId, book!.id)) throw new HttpError(409, 'Sach nay ban dang muon');
       if ((await repo.getOverdueBorrows(userId)).length) throw new HttpError(409, 'Ban co sách quá hạn. Vui long tra sach truoc khi muon them.');
+      if (await repo.hasUnpaidFinesForPatron(userId)) {
+        throw new HttpError(409, 'Bạn còn nợ tiền phạt hoặc bồi thường chưa thanh toán. Vui lòng thanh toán trước khi mượn thêm.');
+      }
       const limits = await configService.getBorrowLimits();
       if (await repo.countActiveBorrows(userId) >= limits.maxBorrowBooks) throw new HttpError(409, `Da qua gioi han muon sach (toi da ${limits.maxBorrowBooks} cuon)`);
 

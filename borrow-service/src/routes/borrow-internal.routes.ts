@@ -1074,6 +1074,11 @@ router.post('/create', async (req: Request, res: Response) => {
       return;
     }
 
+    if (await repo.hasUnpaidFinesForPatron(patronId)) {
+      res.status(409).json({ success: false, detail: 'Patron has unpaid fines or damage fees. Please pay before borrowing.' });
+      return;
+    }
+
     const activeCount = await repo.countActiveBorrows(patronId);
     const limits = await configService.getBorrowLimits();
     if (activeCount + bookIds.length > limits.maxBorrowBooks) {
