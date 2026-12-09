@@ -11,7 +11,7 @@ const REDIS_ROLE_KEY_PREFIX = 'rbac:role:';
 const REDIS_USER_OVERRIDE_KEY_PREFIX = 'rbac:user:';
 const REDIS_CUSTOM_ROLES_KEY = 'rbac:custom_roles';
 const SYSTEM_ROLES = new Set(['admin', 'staff', 'patron', 'user']);
-const CORE_MATRIX_ROLES = ['admin', 'staff', 'patron'];
+const CORE_MATRIX_ROLES = ['admin', 'staff'];
 
 /** Tạo đối tượng quyền CRUD mặc định cho một tài nguyên, tùy chọn chỉ cho phép đọc. */
 function defaultResourceCrud(readOnly = false) {
@@ -92,7 +92,7 @@ export class PermissionService {
         if (Array.isArray(customRoles)) {
           customRoles.forEach((r) => {
             const norm = (r || '').trim().toLowerCase();
-            if (norm && !CORE_MATRIX_ROLES.includes(norm)) {
+            if (norm && !SYSTEM_ROLES.has(norm)) {
               found.add(norm);
             }
           });
@@ -110,7 +110,7 @@ export class PermissionService {
           const toWarm: string[] = [];
           rows.forEach((row: any) => {
             const norm = (row?.role || '').trim().toLowerCase();
-            if (norm && !CORE_MATRIX_ROLES.includes(norm)) {
+            if (norm && !SYSTEM_ROLES.has(norm)) {
               if (!found.has(norm)) toWarm.push(norm);
               found.add(norm);
             }
@@ -229,7 +229,7 @@ export class PermissionService {
       ...config,
       role: normalizedRole,
     };
-    const isCustom = !CORE_MATRIX_ROLES.includes(normalizedRole) && normalizedRole !== 'user';
+    const isCustom = !SYSTEM_ROLES.has(normalizedRole);
     const hasDb = await this.ensureTables();
 
     if (hasDb) {
