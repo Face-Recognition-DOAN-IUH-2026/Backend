@@ -211,6 +211,53 @@ export class RedisService {
   async deleteFailedAttempt(key: string): Promise<void> {
     await this.client.del(key);
   }
+
+  /** Đưa một JWT (access hoặc refresh token) vào danh sách đen trên Redis với TTL bằng thời gian sống còn lại. */
+  async blacklistToken(token: string, ttlSeconds: number): Promise<void> {
+    if (!token || ttlSeconds <= 0) return;
+    try {
+      const hash = crypto.createHash('sha256').update(token).digest('hex');
+      await this.client.set(`auth:blacklist:${hash}`, '1', 'EX', Math.ceil(ttlSeconds));
+    } catch (err) {
+      console.warn('[RedisService] Failed to blacklist token:', err);
+    }
+  }
+
+  /** Kiểm tra JWT đã bị thu hồi (có mặt trong danh sách đen trên Redis) hay chưa; fail-open nếu Redis gặp lỗi. */
+  async isTokenBlacklisted(token: string): Promise<boolean> {
+    if (!token) return false;
+    try {
+      const hash = crypto.createHash('sha256').update(token).digest('hex');
+      const val = await this.client.get(`auth:blacklist:${hash}`);
+      return val !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Thu hồi toàn bộ token được cấp trước thời điểm hiện tại của người dùng (khi đổi mật khẩu, khóa hoặc xóa tài khoản). */
+  async revokeUserTokens(userId: string, ttlSeconds = 30 * 24 * 60 * 60): Promise<void> {
+    if (!userId) return;
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      await this.client.set(`auth:revoked_before:${userId}`, String(nowSec), 'EX', ttlSeconds);
+    } catch (err) {
+      console.warn('[RedisService] Failed to revoke user tokens:', err);
+    }
+  }
+
+  /** Kiểm tra token của người dùng có bị thu hồi theo mốc thời gian cấp (`iat`) hay không. */
+  async isUserTokenRevoked(userId: string, tokenIat?: number): Promise<boolean> {
+    if (!userId || !tokenIat) return false;
+    try {
+      const val = await this.client.get(`auth:revoked_before:${userId}`);
+      if (!val) return false;
+      const revokedBefore = parseInt(val, 10);
+      return Number.isFinite(revokedBefore) && tokenIat <= revokedBefore;
+    } catch {
+      return false;
+    }
+  }
 }
 
 /** Xác thực chữ ký HMAC-SHA256 của sự kiện xóa người dùng bằng so sánh an toàn thời gian hằng số. */

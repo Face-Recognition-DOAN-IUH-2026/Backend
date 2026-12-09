@@ -119,8 +119,14 @@ export class AuthController {
     }
   }
 
-  /** Xóa cookie xác thực của người dùng khỏi trình duyệt và trả về thông báo đã đăng xuất. */
-  async logout(_req: Request, res: Response) {
+  /** Đưa token hiện tại vào danh sách đen Redis, xóa cookie xác thực khỏi trình duyệt và trả về thông báo đã đăng xuất. */
+  async logout(req: Request, res: Response) {
+    const authHeader = req.headers.authorization;
+    const accessToken = authHeader?.startsWith('Bearer ')
+      ? authHeader.split(' ')[1]
+      : req.cookies?.access_token;
+    const refreshToken = req.body?.refresh_token || req.body?.refreshToken || req.cookies?.refresh_token;
+    await authService.logout(accessToken, refreshToken);
     clearAuthCookie(res);
     res.json({ message: 'Logged out' });
   }

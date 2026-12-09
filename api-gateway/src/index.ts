@@ -1,6 +1,7 @@
 import express from 'express';
 import http from 'http';
 import crypto from 'crypto';
+import Redis from 'ioredis';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -141,6 +142,48 @@ export function sanitizeInput(input: string): string {
   });
 }
 
+let blacklistRedis: Redis | null = null;
+
+function getBlacklistRedis(): Redis | null {
+  if (config.nodeEnv === 'test') return null;
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl) return null;
+  if (!blacklistRedis) {
+    blacklistRedis = new Redis(redisUrl, {
+      lazyConnect: true,
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 1,
+      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 100, 1000)),
+    });
+    blacklistRedis.on('error', () => {});
+  }
+  return blacklistRedis;
+}
+
+/** Kiểm tra token hoặc mốc thu hồi của người dùng trên Redis (fail-open khi Redis không khả dụng). */
+export async function isTokenRevoked(token: string, decoded?: any): Promise<boolean> {
+  const client = getBlacklistRedis();
+  if (!client || !token) return false;
+  try {
+    const hash = crypto.createHash('sha256').update(token).digest('hex');
+    const blacklisted = await client.get(`auth:blacklist:${hash}`);
+    if (blacklisted !== null) return true;
+
+    const userId = decoded?.sub || decoded?.userId || decoded?.id;
+    const iat = typeof decoded?.iat === 'number' ? decoded.iat : undefined;
+    if (userId && iat) {
+      const revokedVal = await client.get(`auth:revoked_before:${userId}`);
+      if (revokedVal) {
+        const revokedBefore = parseInt(revokedVal, 10);
+        if (Number.isFinite(revokedBefore) && iat <= revokedBefore) return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /** Middleware xác thực JWT từ header Authorization hoặc cookie access_token và gắn thông tin người dùng vào req.user. */
 export function verifyToken(req: express.Request, res: express.Response, next: express.NextFunction) {
   let token: string | null = null;
@@ -163,14 +206,45 @@ export function verifyToken(req: express.Request, res: express.Response, next: e
       return;
     }
     const payload = jwt.verify(token, secret) as any;
-    (req as any).user = payload;
-    next();
+    if (!getBlacklistRedis()) {
+      (req as any).user = payload;
+      next();
+      return;
+    }
+    void isTokenRevoked(token, payload).then((revoked) => {
+      if (revoked) {
+        res.status(401).json({ error: 'Token has been revoked' });
+        return;
+      }
+      (req as any).user = payload;
+      next();
+    });
   } catch (error) {
     res.status(401).json({ error: 'Invalid or expired token' });
   }
 }
 
 app.use(globalLimiter);
+
+// Enforce Redis token blacklist for all proxied requests carrying an access token
+app.use(async (req, res, next) => {
+  if (['/api/auth/login', '/api/auth/refresh', '/api/patrons/login', '/healthz', '/api/healthz', '/api/health'].includes(req.path)) {
+    next();
+    return;
+  }
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ')
+    ? authHeader.split(' ')[1]
+    : req.cookies?.access_token;
+  if (token) {
+    const decoded = jwt.decode(token) as any;
+    if (await isTokenRevoked(token, decoded)) {
+      res.status(401).json({ error: 'Token has been revoked' });
+      return;
+    }
+  }
+  next();
+});
 
 const preserveOriginalPath = (_path: string, req: any) => req.originalUrl || req.url;
 const stripApiPrefixFromOriginalPath = (_path: string, req: any) => {
