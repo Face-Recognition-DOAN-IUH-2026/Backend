@@ -961,9 +961,9 @@ def _get_face_match_threshold() -> float:
     import os
     try:
         raw = os.environ.get("FACE_MATCH_THRESHOLD")
-        return float(raw) if raw not in (None, "") else getattr(settings, "face_match_threshold", 0.50)
+        return float(raw) if raw not in (None, "") else getattr(settings, "face_match_threshold", 0.65)
     except (TypeError, ValueError):
-        return 0.50
+        return 0.65
 
 
 def _resolve_best_match(results: list[dict], threshold: float | None = None) -> dict | None:
