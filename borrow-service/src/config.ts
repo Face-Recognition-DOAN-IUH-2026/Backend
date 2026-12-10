@@ -29,6 +29,11 @@ export const config = {
   serviceName: process.env.SERVICE_NAME || 'borrow-service',
   port: parseInt(process.env.PORT || '8000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
+  corsOrigins: process.env.CORS_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean) || [
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'https://frontend-web-fawn-kappa.vercel.app',
+  ],
   postgres: parsePostgresUrl(postgresUrl),
   userServiceUrl: process.env.USER_SERVICE_URL || 'http://user-service:3001',
   accessServiceUrl: process.env.ACCESS_SERVICE_URL || 'http://access-service:3003',

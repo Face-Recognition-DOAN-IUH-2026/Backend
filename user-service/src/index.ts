@@ -35,13 +35,23 @@ async function start() {
     const { startAmqpSubscriber } = require('./subscribers/AmqpSubscriber');
     startAmqpSubscriber().catch((e: any) => console.error('[AMQP] Subscriber error:', e.message));
 
-    const { userService } = require('./services');
+    const { userService, redis } = require('./services');
     const syncTimer = setTimeout(() => {
       userService.syncMissingFaceStatuses().catch((e: any) =>
         console.warn('[UserService] Startup face-status sync skipped:', e?.message || e)
       );
     }, 10_000);
     syncTimer.unref?.();
+
+    const flushOutbox = () => {
+      redis.flushFailedUserEvents().catch((e: any) =>
+        console.warn('[RedisService] Outbox replay failed:', e?.message || e)
+      );
+    };
+    const startupOutboxTimer = setTimeout(flushOutbox, 5_000);
+    startupOutboxTimer.unref?.();
+    const outboxTimer = setInterval(flushOutbox, 30_000);
+    outboxTimer.unref?.();
 
     const server = app.listen(config.port, () => {
       console.log(`User service running on port ${config.port}`);
@@ -50,6 +60,8 @@ async function start() {
 
     const shutdown = async () => {
       console.log('SIGTERM received, shutting down gracefully');
+      clearTimeout(startupOutboxTimer);
+      clearInterval(outboxTimer);
       server.close(async () => {
         await AppDataSource.destroy();
         console.log('Database connections closed');

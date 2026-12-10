@@ -16,7 +16,7 @@ import { errorHandler, setupProcessErrorHandlers } from '../../shared/error-hand
 import { amqpClient } from './clients/AmqpClient';
 
 const app = express();
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: config.corsOrigins, credentials: true }));
 app.use(express.json({
   verify: (req: any, _res, buf) => {
     req.rawBody = buf;
