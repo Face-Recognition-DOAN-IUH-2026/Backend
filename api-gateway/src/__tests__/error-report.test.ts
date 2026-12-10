@@ -23,6 +23,7 @@ describe('Error Reporting Endpoint', () => {
 
   beforeAll(() => {
     process.env.JWT_SECRET = 'test-secret';
+    process.env.JWT_ACCESS_SECRET = 'test-secret';
 
     app = express();
     app.use(express.json({ limit: '100kb' }));
