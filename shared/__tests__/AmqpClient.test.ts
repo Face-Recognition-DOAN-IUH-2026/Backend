@@ -3,7 +3,10 @@ const mockChannel = {
   assertQueue: jest.fn().mockImplementation(async (name: string) => ({ queue: name || 'amq.gen-anon' })),
   bindQueue: jest.fn().mockResolvedValue({}),
   consume: jest.fn(),
-  publish: jest.fn().mockReturnValue(true),
+  publish: jest.fn().mockImplementation((_ex, _rk, _buf, _opts, cb) => {
+    if (typeof cb === 'function') cb(null);
+    return true;
+  }),
   ack: jest.fn(),
   nack: jest.fn(),
   on: jest.fn(),
@@ -11,7 +14,7 @@ const mockChannel = {
 };
 
 const mockConnection = {
-  createChannel: jest.fn().mockResolvedValue(mockChannel),
+  createConfirmChannel: jest.fn().mockResolvedValue(mockChannel),
   on: jest.fn(),
   close: jest.fn().mockResolvedValue(undefined),
 };
@@ -81,7 +84,8 @@ describe('AmqpClient - Durable Fanout, Retry TTL + DLX & DLQ', () => {
       expect.objectContaining({
         persistent: true,
         headers: expect.objectContaining({ 'x-retry-count': 1 }),
-      })
+      }),
+      expect.any(Function)
     );
     expect(mockChannel.ack).toHaveBeenCalledWith(msg1);
 
@@ -101,7 +105,8 @@ describe('AmqpClient - Durable Fanout, Retry TTL + DLX & DLQ', () => {
       expect.objectContaining({
         persistent: true,
         headers: expect.objectContaining({ 'x-dlq-reason': 'DB connection lost' }),
-      })
+      }),
+      expect.any(Function)
     );
     expect(mockChannel.ack).toHaveBeenCalledWith(msgMax);
   });
@@ -149,8 +154,57 @@ describe('AmqpClient - Durable Fanout, Retry TTL + DLX & DLQ', () => {
       expect.objectContaining({
         persistent: true,
         headers: expect.objectContaining({ 'x-retry-count': 1 }),
-      })
+      }),
+      expect.any(Function)
     );
     expect(mockChannel.ack).toHaveBeenCalledWith(msg);
+  });
+
+  it('publishes fanout with durable: true and persistent: true, and returns false if broker NACKs', async () => {
+    const client = new AmqpClient('test-svc');
+    const ok = await client.publishFanout('user.events.fanout', { event: 'USER_DELETED' });
+    expect(ok).toBe(true);
+    expect(mockChannel.assertExchange).toHaveBeenCalledWith('user.events.fanout', 'fanout', { durable: true });
+    expect(mockChannel.publish).toHaveBeenCalledWith(
+      'user.events.fanout',
+      '',
+      expect.any(Buffer),
+      { persistent: true },
+      expect.any(Function)
+    );
+
+    mockChannel.publish.mockImplementationOnce((_ex, _rk, _buf, _opts, cb) => {
+      if (typeof cb === 'function') cb(new Error('broker nack'));
+      return true;
+    });
+    const failed = await client.publish('fine.paid', { amount: 5000 });
+    expect(failed).toBe(false);
+  });
+
+  it('does not ACK original message and requeues it if retry/DLQ publish is not confirmed', async () => {
+    const client = new AmqpClient('test-svc');
+    await client.subscribeFanoutReliable(
+      'user.events.fanout',
+      async () => {
+        throw new Error('DB down');
+      },
+      'user.events.fanout.access-service'
+    );
+
+    mockChannel.publish.mockImplementationOnce((_ex, _rk, _buf, _opts, cb) => {
+      if (typeof cb === 'function') cb(new Error('channel error'));
+      return false;
+    });
+
+    const consumerCb = mockChannel.consume.mock.calls[0][1];
+    const msg: any = {
+      content: Buffer.from(JSON.stringify({ event: 'USER_DELETED', user_id: 'u1' })),
+      properties: { headers: {} },
+      fields: { routingKey: '' },
+    };
+    await consumerCb(msg);
+
+    expect(mockChannel.ack).not.toHaveBeenCalled();
+    expect(mockChannel.nack).toHaveBeenCalledWith(msg, false, true);
   });
 });

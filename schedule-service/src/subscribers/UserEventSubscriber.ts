@@ -28,10 +28,10 @@ function verifySignature(msg: UserDeletedMessage): boolean {
 }
 
 const CLEANUP_QUERIES = [
-  `DELETE FROM staff_attendance WHERE staff_id = :uid`,
-  `DELETE FROM staff_schedules WHERE staff_id = :uid OR assigned_by = :uid`,
-  `DELETE FROM staff_schedule_templates WHERE staff_id = :uid`,
-  `DELETE FROM schedule_audit_logs WHERE actor_id = :uid`,
+  `DELETE FROM staff_attendance WHERE staff_id = $1`,
+  `DELETE FROM staff_schedules WHERE staff_id = $1 OR assigned_by = $1`,
+  `DELETE FROM staff_schedule_templates WHERE staff_id = $1`,
+  `DELETE FROM schedule_audit_logs WHERE actor_id = $1`,
 ];
 
 /** Kết nối RabbitMQ và đăng ký lắng nghe sự kiện USER_DELETED để xóa dữ liệu chấm công, lịch trực và nhật ký của người dùng. */
