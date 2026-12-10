@@ -13,15 +13,52 @@ on:
   workflow_dispatch: # Cho phép bấm nút "Run workflow" thủ công trên GitHub
 
 jobs:
-  test:
-    name: 🧪 Automated Quality Gate & Unit Testing
+  test-shared:
+    name: 📦 Build & Test Shared Library
     runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: shared/package.json
+
+      - name: 📦 Install, Test & Build @library/shared
+        run: |
+          cd shared
+          npm ci || npm install
+          npm test -- --ci --maxWorkers=2
+          npm run build
+
+  test-node-services:
+    name: 🧪 Test & Build (${{ matrix.service }})
+    needs: test-shared
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - api-gateway
+          - user-service
+          - borrow-service
+          - access-service
+          - schedule-service
+          - notification-service
+          - automation-service
+          - ai-service
     env:
       NODE_ENV: test
       JWT_SECRET: test-jwt-access-secret-for-ci-testing-purposes-12345
       JWT_ACCESS_SECRET: test-jwt-access-secret-for-ci-testing-purposes-12345
       SERVICE_JWT_SECRET: test-service-jwt-secret-for-ci-testing-purposes-12345
-
+      POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/test_db
+      REDIS_URL: redis://localhost:6379/0
     steps:
       - name: 📥 Checkout Code
         uses: actions/checkout@v4
@@ -33,38 +70,38 @@ jobs:
           cache: 'npm'
           cache-dependency-path: |
             shared/package.json
-            ai-service/package.json
-            api-gateway/package.json
+            ${{ matrix.service }}/package.json
 
-      - name: 📦 Build Shared Library (@library/shared)
+      - name: 📦 Install Shared Dependencies
         run: |
-          echo "== Building shared library =="
           cd shared
           npm ci || npm install
-          npm run build
-          cd ..
 
-      - name: 🧪 Run AI Service Unit Tests (130+ tests)
+      - name: 🧪 Test & Build ${{ matrix.service }}
         run: |
-          echo "== Testing ai-service =="
-          cd ai-service
+          cd ${{ matrix.service }}
           npm ci || npm install
           npm test -- --ci --maxWorkers=2
-          echo "== Compiling TypeScript for ai-service =="
           npm run build
-          cd ..
 
-      - name: 🔍 Build & Validate API Gateway
-        run: |
-          echo "== Validating and compiling api-gateway =="
-          cd api-gateway
-          npm ci || npm install
-          npm run build
-          cd ..
+  test-python-syntax:
+    name: 🐍 Python Syntax Check (face-recognition-service)
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 🔍 Compileall face-recognition-service
+        run: python -m compileall -q face-recognition-service
 
   deploy:
     name: 🚀 Deploy Microservices to AWS EC2
-    needs: test
+    needs: [test-shared, test-node-services, test-python-syntax]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 

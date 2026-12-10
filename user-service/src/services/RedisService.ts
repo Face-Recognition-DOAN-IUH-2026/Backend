@@ -30,6 +30,7 @@ const FAILED_OUTBOX_KEY = 'user:events:failed_outbox';
 
 export class RedisService {
   private client: Redis;
+  private isFlushingOutbox = false;
 
   /** Khởi tạo kết nối Redis client với cấu hình thử lại và lắng nghe sự kiện kết nối. */
   constructor() {
@@ -99,27 +100,33 @@ export class RedisService {
 
   /** Phát lại các sự kiện người dùng bị lỗi đang chờ trong Redis outbox; dừng lại nếu broker vẫn từ chối. */
   async flushFailedUserEvents(limit = 50): Promise<number> {
+    if (this.isFlushingOutbox) return 0;
+    this.isFlushingOutbox = true;
     let flushed = 0;
-    for (let i = 0; i < limit; i++) {
-      const raw = await this.client.lpop(FAILED_OUTBOX_KEY);
-      if (!raw) break;
+    try {
+      for (let i = 0; i < limit; i++) {
+        const raw = await this.client.lpop(FAILED_OUTBOX_KEY);
+        if (!raw) break;
 
-      let sent = false;
-      try {
-        const parsed = JSON.parse(raw);
-        sent = await amqpClient.publishFanout(EXCHANGE, parsed);
-      } catch (err) {
-        console.error('[RedisService] Failed to replay outbox event:', err);
-        sent = false;
-      }
+        let sent = false;
+        try {
+          const parsed = JSON.parse(raw);
+          sent = await amqpClient.publishFanout(EXCHANGE, parsed);
+        } catch (err) {
+          console.error('[RedisService] Failed to replay outbox event:', err);
+          sent = false;
+        }
 
-      if (!sent) {
-        await this.client.lpush(FAILED_OUTBOX_KEY, raw);
-        break;
+        if (!sent) {
+          await this.client.lpush(FAILED_OUTBOX_KEY, raw);
+          break;
+        }
+        flushed++;
       }
-      flushed++;
+      return flushed;
+    } finally {
+      this.isFlushingOutbox = false;
     }
-    return flushed;
   }
 
   /** Lưu mã đặt lại mật khẩu theo email vào Redis với thời hạn 15 phút. */

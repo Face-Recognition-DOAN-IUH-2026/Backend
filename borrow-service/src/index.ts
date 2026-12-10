@@ -7,6 +7,7 @@ import borrowRoutes from './routes/borrow.routes';
 import borrowInternalRoutes from './routes/borrow-internal.routes';
 import libraryRoutes from './routes/library.routes';
 import bookRoutes from './routes/book.routes';
+import { createBookPriceRouter } from './routes/bookPrice.routes';
 import staffRoutes from './routes/staff.routes';
 import waitlistRoutes from './routes/waitlist.routes';
 import adminSettingsRoutes from './routes/admin-settings.routes';
@@ -16,7 +17,7 @@ import { errorHandler, setupProcessErrorHandlers } from '../../shared/error-hand
 import { amqpClient } from './clients/AmqpClient';
 
 const app = express();
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: config.corsOrigins, credentials: true }));
 app.use(express.json({
   verify: (req: any, _res, buf) => {
     req.rawBody = buf;
@@ -27,6 +28,7 @@ app.use('/borrow/internal', borrowInternalRoutes);
 app.use('/borrow/waitlist', waitlistRoutes);
 app.use('/borrow/payments', paymentRoutes);
 app.use('/borrow/sepay', sepayRoutes);
+app.use('/borrow/books', createBookPriceRouter());
 app.use('/borrow', borrowRoutes);
 app.use('/borrow', bookRoutes);
 app.use('/borrow', staffRoutes);
