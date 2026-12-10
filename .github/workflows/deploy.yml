@@ -33,7 +33,7 @@ jobs:
         run: |
           cd shared
           npm ci || npm install
-          npm test -- --ci --maxWorkers=2
+          npm test -- --ci
           npm run build
 
   test-node-services:
@@ -59,6 +59,8 @@ jobs:
       SERVICE_JWT_SECRET: test-service-jwt-secret-for-ci-testing-purposes-12345
       POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/test_db
       REDIS_URL: redis://localhost:6379/0
+      SMTP_USER: test@example.com
+      SMTP_PASS: test-smtp-pass
     steps:
       - name: 📥 Checkout Code
         uses: actions/checkout@v4
@@ -81,7 +83,7 @@ jobs:
         run: |
           cd ${{ matrix.service }}
           npm ci || npm install
-          npm test -- --ci --maxWorkers=2
+          npm test -- --ci
           npm run build
 
   test-python-syntax:
