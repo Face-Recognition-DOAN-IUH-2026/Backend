@@ -26,6 +26,7 @@ export interface UserUpdatedEvent {
 }
 
 const EXCHANGE = 'user.events.fanout';
+const FAILED_OUTBOX_KEY = 'user:events:failed_outbox';
 
 export class RedisService {
   private client: Redis;
@@ -46,40 +47,79 @@ export class RedisService {
     });
   }
 
-  /** Phát sự kiện xóa người dùng kèm chữ ký xác thực qua RabbitMQ fanout exchange. */
-  async publishUserDeleted(userId: string, email: string): Promise<void> {
-    try {
-      const body = {
-        event: 'USER_DELETED' as const,
-        user_id: userId,
-        email,
-        timestamp: new Date().toISOString(),
-      };
-      const signature = signPayload(body, config.serviceJwtSecret);
-      const message: UserDeletedEvent = { ...body, signature };
+  /** Phát sự kiện người dùng kèm chữ ký HMAC qua RabbitMQ; thử lại 1 lần nếu broker từ chối và lưu vào Redis outbox nếu vẫn thất bại. */
+  private async publishUserEvent(
+    event: 'USER_DELETED' | 'USER_UPDATED',
+    userId: string,
+    email: string
+  ): Promise<boolean> {
+    const body = {
+      event,
+      user_id: userId,
+      email,
+      timestamp: new Date().toISOString(),
+    };
+    const signature = signPayload(body, config.serviceJwtSecret);
+    const message: UserDeletedEvent | UserUpdatedEvent = { ...body, signature };
 
-      await amqpClient.publishFanout(EXCHANGE, message);
-    } catch (e) {
-      console.warn('RabbitMQ publish failed, face cleanup may be delayed:', e);
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const ok = await amqpClient.publishFanout(EXCHANGE, message);
+        if (ok) return true;
+      } catch (e) {
+        lastError = e;
+      }
+      if (attempt === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
     }
+
+    console.error(
+      `[RedisService] Failed to publish ${event} for userId=${userId} to ${EXCHANGE}; storing in ${FAILED_OUTBOX_KEY}`,
+      lastError || ''
+    );
+    try {
+      await this.client.rpush(FAILED_OUTBOX_KEY, JSON.stringify(message));
+    } catch (redisErr) {
+      console.error('[RedisService] Failed to store event in Redis outbox:', redisErr);
+    }
+    return false;
+  }
+
+  /** Phát sự kiện xóa người dùng kèm chữ ký xác thực qua RabbitMQ fanout exchange. */
+  async publishUserDeleted(userId: string, email: string): Promise<boolean> {
+    return this.publishUserEvent('USER_DELETED', userId, email);
   }
 
   /** Phát sự kiện cập nhật thông tin người dùng kèm chữ ký xác thực qua RabbitMQ fanout exchange. */
-  async publishUserUpdated(userId: string, email: string): Promise<void> {
-    try {
-      const body = {
-        event: 'USER_UPDATED' as const,
-        user_id: userId,
-        email,
-        timestamp: new Date().toISOString(),
-      };
-      const signature = signPayload(body, config.serviceJwtSecret);
-      const message: UserUpdatedEvent = { ...body, signature };
+  async publishUserUpdated(userId: string, email: string): Promise<boolean> {
+    return this.publishUserEvent('USER_UPDATED', userId, email);
+  }
 
-      await amqpClient.publishFanout(EXCHANGE, message);
-    } catch (e) {
-      console.warn('RabbitMQ publish failed, user update notification may be delayed:', e);
+  /** Phát lại các sự kiện người dùng bị lỗi đang chờ trong Redis outbox; dừng lại nếu broker vẫn từ chối. */
+  async flushFailedUserEvents(limit = 50): Promise<number> {
+    let flushed = 0;
+    for (let i = 0; i < limit; i++) {
+      const raw = await this.client.lpop(FAILED_OUTBOX_KEY);
+      if (!raw) break;
+
+      let sent = false;
+      try {
+        const parsed = JSON.parse(raw);
+        sent = await amqpClient.publishFanout(EXCHANGE, parsed);
+      } catch (err) {
+        console.error('[RedisService] Failed to replay outbox event:', err);
+        sent = false;
+      }
+
+      if (!sent) {
+        await this.client.lpush(FAILED_OUTBOX_KEY, raw);
+        break;
+      }
+      flushed++;
     }
+    return flushed;
   }
 
   /** Lưu mã đặt lại mật khẩu theo email vào Redis với thời hạn 15 phút. */
