@@ -64,8 +64,9 @@ export async function startUserEventSubscriber(): Promise<void> {
         }
       } catch (e) {
         console.error('[UserEventSubscriber] Error processing event:', e);
+        throw e;
       }
-    });
+    }, 'user.events.fanout.schedule-service');
     console.log('[UserEventSubscriber] Subscribed to user.events.fanout');
   } catch (err: any) {
     console.error('[UserEventSubscriber] RabbitMQ connection failed:', err.message);

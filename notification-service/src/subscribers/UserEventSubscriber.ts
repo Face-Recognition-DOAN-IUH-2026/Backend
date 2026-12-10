@@ -54,8 +54,9 @@ export async function startUserEventSubscriber(): Promise<void> {
         console.log(`[UserEventSubscriber] Deleted ${tokenResult.affected ?? 0} device tokens for user ${msg.user_id}`);
       } catch (e) {
         console.error('[UserEventSubscriber] Error processing event:', e);
+        throw e;
       }
-    });
+    }, 'user.events.fanout.notification-service');
     console.log('[UserEventSubscriber] Subscribed to user.events.fanout');
   } catch (err: any) {
     console.error('[UserEventSubscriber] RabbitMQ connection failed:', err.message);
