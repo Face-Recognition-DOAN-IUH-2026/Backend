@@ -143,45 +143,86 @@ export class AmqpClient {
     console.log(`[AMQP] Subscribed to fanout exchange: ${exchangeName} (manual ack)`);
   }
 
+  /** Đẩy message vào retry queue (TTL 5s -> DLX về lại targetQueue) hoặc chuyển sang DLQ sau 3 lần thất bại. */
+  private handleRetryOrDlq(
+    ch: Channel,
+    msg: ConsumeMessage,
+    targetQueue: string,
+    retryQueue: string,
+    dlq: string,
+    errMessage: string
+  ): void {
+    const retries = Number(msg.properties.headers?.['x-retry-count'] || 0);
+    if (retries < 3) {
+      console.warn(`[AMQP] Retry ${retries + 1}/3 on ${targetQueue}: ${errMessage}`);
+      ch.publish('', retryQueue, msg.content, {
+        persistent: true,
+        headers: { ...msg.properties.headers, 'x-retry-count': retries + 1 },
+      });
+      ch.ack(msg);
+    } else {
+      console.error(`[AMQP] DLQ after 3 retries on ${targetQueue}: ${errMessage}`);
+      ch.publish('', dlq, msg.content, {
+        persistent: true,
+        headers: { ...msg.properties.headers, 'x-dlq-reason': errMessage },
+      });
+      ch.ack(msg);
+    }
+  }
+
   async subscribeFanoutReliable(
     exchangeName: string,
-    onMessage: (payload: any) => Promise<void>
+    onMessage: (payload: any) => Promise<void>,
+    queueName?: string
   ): Promise<void> {
     if (!this.channel) await this.connect();
     if (!this.channel) throw new Error('No AMQP channel available');
-    await this.channel.assertExchange(exchangeName, 'fanout', { durable: false });
-    const dlq = `${exchangeName}.dlq`;
-    await this.channel.assertQueue(dlq, { durable: true });
-    await this.channel.assertQueue(`${exchangeName}.retry`, { durable: true, messageTtl: 5000 });
-    const q = await this.channel.assertQueue('', { exclusive: true, autoDelete: true });
-    await this.channel.bindQueue(q.queue, exchangeName, '');
-    await this.channel.consume(
-      q.queue,
+    const ch = this.channel;
+
+    await ch.assertExchange(exchangeName, 'fanout', { durable: true });
+
+    let targetQueue: string;
+    if (queueName) {
+      await ch.assertQueue(queueName, { durable: true, exclusive: false, autoDelete: false });
+      targetQueue = queueName;
+    } else {
+      const q = await ch.assertQueue('', { exclusive: true, autoDelete: true });
+      targetQueue = q.queue;
+    }
+
+    const prefix = queueName || exchangeName;
+    const dlq = `${prefix}.dlq`;
+    const retryQueue = `${prefix}.retry`;
+
+    await ch.assertQueue(dlq, { durable: true });
+    await ch.assertQueue(retryQueue, {
+      durable: true,
+      messageTtl: 5000,
+      deadLetterExchange: '',
+      deadLetterRoutingKey: targetQueue,
+    });
+    await ch.bindQueue(targetQueue, exchangeName, '');
+
+    await ch.consume(
+      targetQueue,
       async (msg) => {
         if (!msg) return;
         try {
           const payload = JSON.parse(msg.content.toString());
           await onMessage(payload);
-          this.channel?.ack(msg);
+          ch.ack(msg);
         } catch (e: any) {
-          console.error(`[AMQP] Reliable fanout error on ${exchangeName}:`, e.message);
-          const retries = (msg.properties.headers?.['x-retry-count'] as number) || 0;
-          if (retries < 3) {
-            const retryQueue = `${exchangeName}.retry`;
-            this.channel?.publish(exchangeName, '', msg.content, {
-              persistent: true,
-              headers: { 'x-retry-count': retries + 1 },
-            });
-            this.channel?.ack(msg);
-          } else {
-            this.channel?.publish('', dlq, msg.content, { persistent: true });
-            this.channel?.ack(msg);
+          if (e instanceof SyntaxError) {
+            console.error(`[AMQP] Invalid JSON on ${targetQueue}:`, e.message);
+            ch.nack(msg, false, false);
+            return;
           }
+          this.handleRetryOrDlq(ch, msg, targetQueue, retryQueue, dlq, e?.message || 'Unknown error');
         }
       },
       { noAck: false }
     );
-    console.log(`[AMQP] Subscribed to fanout exchange: ${exchangeName} (manual ack, reliable)`);
+    console.log(`[AMQP] Subscribed to fanout exchange: ${exchangeName} (queue=${targetQueue}, manual ack, reliable)`);
   }
 
   async consume(
@@ -196,12 +237,17 @@ export class AmqpClient {
 
     const ch = this.channel;
 
-    // Declare queue
+    // Declare queue, DLQ, and delayed retry queue (TTL 5s -> DLX back to queueName)
     await ch.assertQueue(queueName, { durable: true });
-
-    // Declare DLQ for this queue
     const dlq = `${queueName}.dlq`;
+    const retryQueue = `${queueName}.retry`;
     await ch.assertQueue(dlq, { durable: true });
+    await ch.assertQueue(retryQueue, {
+      durable: true,
+      messageTtl: 5000,
+      deadLetterExchange: '',
+      deadLetterRoutingKey: queueName,
+    });
 
     // Bind queue to exchange with each routing key
     for (const key of routingKeys) {
@@ -220,25 +266,12 @@ export class AmqpClient {
           await onMessage(envelope);
           ch.ack(msg);
         } catch (err: any) {
-          const isParseError = err instanceof SyntaxError;
-          if (isParseError) {
+          if (err instanceof SyntaxError) {
             console.error(`[AMQP] Invalid message on ${queueName}:`, err.message);
             ch.nack(msg, false, false);
             return;
           }
-          const retries = (msg.properties.headers?.['x-retry-count'] as number) || 0;
-          if (retries < 3) {
-            console.warn(`[AMQP] Retry ${retries + 1}/3 on ${queueName}: ${err.message}`);
-            ch.publish(this.exchangeName, msg.fields.routingKey, msg.content, {
-              persistent: true,
-              headers: { ...msg.properties.headers, 'x-retry-count': retries + 1 },
-            });
-            ch.ack(msg);
-          } else {
-            console.error(`[AMQP] DLQ after 3 retries on ${queueName}: ${err.message}`);
-            ch.publish('', dlq, msg.content, { persistent: true });
-            ch.ack(msg);
-          }
+          this.handleRetryOrDlq(ch, msg, queueName, retryQueue, dlq, err?.message || 'Unknown error');
         }
       },
       { noAck: false }
