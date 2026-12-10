@@ -125,28 +125,27 @@ export class UserService {
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
+    const isHardDelete = user.status === 'deleted' || (user.role !== 'patron' && user.role !== 'user');
     try {
-      if (user.status === 'deleted' || (user.role !== 'patron' && user.role !== 'user')) {
+      if (isHardDelete) {
         // Hard delete for already deleted users, or for admin/staff immediately
         await queryRunner.manager.delete(User, id);
-        await this.redis.publishUserDeleted(id, user.email);
-        await this.redis.revokeUserTokens?.(id);
-        await queryRunner.commitTransaction();
-        return { deleted: true, id, soft: false };
       } else {
         // Soft delete for active users
         await queryRunner.manager.update(User, id, { status: 'deleted' as any });
-        await this.redis.publishUserDeleted(id, user.email);
-        await this.redis.revokeUserTokens?.(id);
-        await queryRunner.commitTransaction();
-        return { deleted: true, id, soft: true };
       }
+      await queryRunner.commitTransaction();
     } catch (error) {
       await queryRunner.rollbackTransaction();
       throw error;
     } finally {
       await queryRunner.release();
     }
+
+    // Only publish deletion event and revoke tokens after DB transaction commits
+    await this.redis.publishUserDeleted(id, user.email);
+    await this.redis.revokeUserTokens?.(id);
+    return { deleted: true, id, soft: !isHardDelete };
   }
 
   /** Khôi phục tài khoản người dùng đã bị xóa mềm về trạng thái hoạt động và phát sự kiện cập nhật. */

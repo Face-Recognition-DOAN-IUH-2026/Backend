@@ -1,4 +1,4 @@
-import amqp, { ChannelModel, Channel, ConsumeMessage } from 'amqplib';
+import amqp, { ChannelModel, ConfirmChannel, ConsumeMessage, Options } from 'amqplib';
 import crypto from 'crypto';
 
 export interface EventEnvelope<T = any> {
@@ -13,7 +13,7 @@ export interface EventEnvelope<T = any> {
 
 export class AmqpClient {
   private connection: ChannelModel | null = null;
-  private channel: Channel | null = null;
+  private channel: ConfirmChannel | null = null;
   private exchangeName = 'library.exchange';
   private rabbitmqUrl: string;
   private serviceName: string;
@@ -39,7 +39,7 @@ export class AmqpClient {
       try {
         console.log(`[AMQP] Connecting to RabbitMQ at ${this.rabbitmqUrl} (Attempt ${i + 1}/${retries})...`);
         const conn = await amqp.connect(this.rabbitmqUrl);
-        const ch = await conn.createChannel();
+        const ch = await conn.createConfirmChannel();
 
         // Ensure topic exchange exists
         await ch.assertExchange(this.exchangeName, 'topic', { durable: true });
@@ -76,6 +76,40 @@ export class AmqpClient {
     setTimeout(() => this.connect().catch(() => {}), 5000);
   }
 
+  /** Gửi message qua ConfirmChannel và chờ broker xác nhận đã nhận message (hoặc timeout 5s). */
+  private publishAndConfirm(
+    ch: ConfirmChannel,
+    exchange: string,
+    routingKey: string,
+    content: Buffer,
+    options: Options.Publish
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve(false);
+        }
+      }, 5000);
+
+      try {
+        ch.publish(exchange, routingKey, content, options, (err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(!err);
+        });
+      } catch {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(false);
+        }
+      }
+    });
+  }
+
   async publish(routingKey: string, payload: any, correlationId?: string): Promise<boolean> {
     try {
       if (!this.channel) {
@@ -94,7 +128,7 @@ export class AmqpClient {
       };
 
       const content = Buffer.from(JSON.stringify(envelope));
-      return this.channel.publish(this.exchangeName, routingKey, content, {
+      return await this.publishAndConfirm(this.channel, this.exchangeName, routingKey, content, {
         persistent: true,
       });
     } catch (err: any) {
@@ -103,13 +137,19 @@ export class AmqpClient {
     }
   }
 
-  async publishFanout(exchangeName: string, payload: any): Promise<boolean> {
+  async publishFanout(
+    exchangeName: string,
+    payload: any,
+    options?: { durable?: boolean; persistent?: boolean }
+  ): Promise<boolean> {
     try {
       if (!this.channel) await this.connect();
       if (!this.channel) throw new Error('No AMQP channel available');
-      await this.channel.assertExchange(exchangeName, 'fanout', { durable: false });
+      const durable = options?.durable ?? true;
+      const persistent = options?.persistent ?? true;
+      await this.channel.assertExchange(exchangeName, 'fanout', { durable });
       const buffer = Buffer.from(JSON.stringify(payload));
-      return this.channel.publish(exchangeName, '', buffer);
+      return await this.publishAndConfirm(this.channel, exchangeName, '', buffer, { persistent });
     } catch (error: any) {
       console.error('[AMQP] Fanout Publish error:', error.message);
       return false;
@@ -118,11 +158,13 @@ export class AmqpClient {
 
   async subscribeFanout(
     exchangeName: string,
-    onMessage: (payload: any) => void | Promise<void>
+    onMessage: (payload: any) => void | Promise<void>,
+    options?: { durable?: boolean }
   ): Promise<void> {
     if (!this.channel) await this.connect();
     if (!this.channel) throw new Error('No AMQP channel available');
-    await this.channel.assertExchange(exchangeName, 'fanout', { durable: false });
+    const durable = options?.durable ?? true;
+    await this.channel.assertExchange(exchangeName, 'fanout', { durable });
     const q = await this.channel.assertQueue('', { exclusive: true, autoDelete: true });
     await this.channel.bindQueue(q.queue, exchangeName, '');
     await this.channel.consume(
@@ -143,30 +185,37 @@ export class AmqpClient {
     console.log(`[AMQP] Subscribed to fanout exchange: ${exchangeName} (manual ack)`);
   }
 
-  /** Đẩy message vào retry queue (TTL 5s -> DLX về lại targetQueue) hoặc chuyển sang DLQ sau 3 lần thất bại. */
-  private handleRetryOrDlq(
-    ch: Channel,
+  /** Đẩy message vào retry queue (TTL 5s -> DLX về lại targetQueue) hoặc chuyển sang DLQ sau 3 lần thất bại; chỉ ACK khi broker đã confirm. */
+  private async handleRetryOrDlq(
+    ch: ConfirmChannel,
     msg: ConsumeMessage,
     targetQueue: string,
     retryQueue: string,
     dlq: string,
     errMessage: string
-  ): void {
+  ): Promise<void> {
     const retries = Number(msg.properties.headers?.['x-retry-count'] || 0);
-    if (retries < 3) {
+    const isRetry = retries < 3;
+    const destQueue = isRetry ? retryQueue : dlq;
+    const headers = isRetry
+      ? { ...msg.properties.headers, 'x-retry-count': retries + 1 }
+      : { ...msg.properties.headers, 'x-dlq-reason': errMessage };
+
+    if (isRetry) {
       console.warn(`[AMQP] Retry ${retries + 1}/3 on ${targetQueue}: ${errMessage}`);
-      ch.publish('', retryQueue, msg.content, {
-        persistent: true,
-        headers: { ...msg.properties.headers, 'x-retry-count': retries + 1 },
-      });
-      ch.ack(msg);
     } else {
       console.error(`[AMQP] DLQ after 3 retries on ${targetQueue}: ${errMessage}`);
-      ch.publish('', dlq, msg.content, {
-        persistent: true,
-        headers: { ...msg.properties.headers, 'x-dlq-reason': errMessage },
-      });
+    }
+
+    const confirmed = await this.publishAndConfirm(ch, '', destQueue, msg.content, {
+      persistent: true,
+      headers,
+    });
+    if (confirmed) {
       ch.ack(msg);
+    } else {
+      console.error(`[AMQP] Publish to ${destQueue} not confirmed; requeuing message on ${targetQueue}`);
+      ch.nack(msg, false, true);
     }
   }
 
@@ -217,7 +266,7 @@ export class AmqpClient {
             ch.nack(msg, false, false);
             return;
           }
-          this.handleRetryOrDlq(ch, msg, targetQueue, retryQueue, dlq, e?.message || 'Unknown error');
+          await this.handleRetryOrDlq(ch, msg, targetQueue, retryQueue, dlq, e?.message || 'Unknown error');
         }
       },
       { noAck: false }
@@ -271,7 +320,7 @@ export class AmqpClient {
             ch.nack(msg, false, false);
             return;
           }
-          this.handleRetryOrDlq(ch, msg, queueName, retryQueue, dlq, err?.message || 'Unknown error');
+          await this.handleRetryOrDlq(ch, msg, queueName, retryQueue, dlq, err?.message || 'Unknown error');
         }
       },
       { noAck: false }
