@@ -54,6 +54,7 @@ export class NotificationHub {
     this.sseClients.get(userId)!.add(res);
     res.write(': connected\n\n');
     const interval = setInterval(() => res.write(': keepalive\n\n'), 25_000);
+    interval.unref?.();
     res.on('close', () => {
       clearInterval(interval);
       this.sseClients.get(userId)?.delete(res);
