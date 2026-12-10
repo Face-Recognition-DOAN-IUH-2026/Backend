@@ -168,26 +168,25 @@ export class PatronService {
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
+    const isHardDelete = patron.status === 'deleted' || patron.role === 'admin' || patron.role === 'staff';
     try {
-      if (patron.status === 'deleted' || patron.role === 'admin' || patron.role === 'staff') {
+      if (isHardDelete) {
         // Hard delete for already deleted patrons, or for admin/staff immediately
         await queryRunner.manager.delete(User, id);
-        await this.redis.publishUserDeleted(id, patron.email);
-        await queryRunner.commitTransaction();
-        return { deleted: true, id, soft: false };
       } else {
         // Soft delete for active patrons
         await queryRunner.manager.update(User, id, { status: 'deleted' as any });
-        await this.redis.publishUserDeleted(id, patron.email);
-        await queryRunner.commitTransaction();
-        return { deleted: true, id, soft: true };
       }
+      await queryRunner.commitTransaction();
     } catch (error) {
       await queryRunner.rollbackTransaction();
       throw error;
     } finally {
       await queryRunner.release();
     }
+
+    await this.redis.publishUserDeleted(id, patron.email);
+    return { deleted: true, id, soft: !isHardDelete };
   }
 
   /** Khôi phục tài khoản độc giả đã bị xóa mềm, gia hạn thẻ nếu đã hết hạn và phát sự kiện cập nhật. */
