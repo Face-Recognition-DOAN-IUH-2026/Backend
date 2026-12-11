@@ -432,11 +432,12 @@ def enroll_task(
             float(np.linalg.norm(vec_arr)),
         )
 
-        dup_err = _check_duplicate_face(patron_id, norm_vec)
-        if dup_err:
-            if object_key:
-                _delete_temp_frame(object_key)
-            return dup_err
+        # Tạm tắt kiểm tra chống trùng khuôn mặt khi đăng ký để hỗ trợ nhiều tài khoản test/demo:
+        # dup_err = _check_duplicate_face(patron_id, norm_vec)
+        # if dup_err:
+        #     if object_key:
+        #         _delete_temp_frame(object_key)
+        #     return dup_err
 
         _get_milvus().delete_by_user_id_and_angle(user_id=patron_id, angle=angle)
         _get_milvus().insert_embedding(user_id=patron_id, angle=angle, embedding=norm_vec)
@@ -515,10 +516,11 @@ def batch_enroll_task(self, user_id: str, object_keys: list[str] | None = None) 
                 results.append({"angle": angle, "status": "error", "error": "FACE_DETECTION_FAILED"})
                 continue
             norm_vec = l2_normalize(vec)
-            dup_err = _check_duplicate_face(patron_id, norm_vec)
-            if dup_err:
-                results.append({"angle": angle, **dup_err})
-                continue
+            # Tạm tắt kiểm tra chống trùng khuôn mặt khi đăng ký:
+            # dup_err = _check_duplicate_face(patron_id, norm_vec)
+            # if dup_err:
+            #     results.append({"angle": angle, **dup_err})
+            #     continue
             _get_milvus().delete_by_user_id_and_angle(user_id=patron_id, angle=angle)
             _get_milvus().insert_embedding(user_id=patron_id, angle=angle, embedding=norm_vec)
             raw_data, _ = _resolve_image(object_keys[idx], None)
@@ -982,10 +984,11 @@ def enroll_face(self, patron_id: str, object_key: str, angle: str = "frontal") -
         # Cổng ra/vào vẫn chạy full anti-spoofing mỗi lượt.
 
         norm_vec = l2_normalize(face_result["embedding"])
-        dup_err = _check_duplicate_face(patron_id, norm_vec)
-        if dup_err:
-            _delete_temp_frame(object_key)
-            return dup_err
+        # Tạm tắt kiểm tra chống trùng khuôn mặt khi đăng ký:
+        # dup_err = _check_duplicate_face(patron_id, norm_vec)
+        # if dup_err:
+        #     _delete_temp_frame(object_key)
+        #     return dup_err
 
         _get_milvus().delete_by_user_id_and_angle(user_id=patron_id, angle=angle)
         milvus_id = str(_get_milvus().insert_embedding(user_id=patron_id, angle=angle, embedding=norm_vec))
