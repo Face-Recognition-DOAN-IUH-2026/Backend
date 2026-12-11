@@ -17,7 +17,7 @@ export class SyncBookCopyAndBookAvailability1771000000000 implements MigrationIn
        WHERE EXISTS (
          SELECT 1
            FROM borrow_records r
-          WHERE r.book_copy_id = c.id
+          WHERE r.copy_id = c.id
             AND r.return_at IS NULL
             AND r.status IN ('borrowed', 'overdue')
        )
@@ -34,7 +34,7 @@ export class SyncBookCopyAndBookAvailability1771000000000 implements MigrationIn
          AND NOT EXISTS (
            SELECT 1
              FROM borrow_records r
-            WHERE r.book_copy_id = c.id
+            WHERE r.copy_id = c.id
               AND r.return_at IS NULL
               AND r.status IN ('borrowed', 'overdue')
          )
