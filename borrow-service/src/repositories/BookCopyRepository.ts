@@ -1,8 +1,8 @@
-import { Repository, In, Not } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { BookCopy } from '../entities/BookCopy';
 import { Book } from '../entities/Book';
-import { CopyCondition, DEFAULT_CONDITION, DEFAULT_COPY_STATUS } from '../constants/copy';
+import { DEFAULT_CONDITION, DEFAULT_COPY_STATUS } from '../constants/copy';
 
 /**
  * BookCopyRepository — persistence for BookCopy entities only.
@@ -50,12 +50,29 @@ export class BookCopyRepository {
     return new Map(copies.map(c => [c.id, c as BookCopy & { book: Book }]));
   }
 
-  /** Tìm một bản sao đang sẵn sàng cho mượn (trạng thái `available`, không bị mất) của đầu sách, ưu tiên bản cũ nhất. */
+  /** Tìm một bản sao đang sẵn sàng cho mượn (trạng thái `available`, tình trạng `new`/`good`) của đầu sách, ưu tiên bản cũ nhất. */
   async getAvailableCopy(bookId: string) {
     return this.copies.findOne({
-      where: { bookId, isAvailable: true, status: DEFAULT_COPY_STATUS, condition: Not('lost' as CopyCondition) },
+      where: { bookId, isAvailable: true, status: DEFAULT_COPY_STATUS, condition: In(['new', 'good']) },
       order: { createdAt: 'ASC' },
     });
+  }
+
+  /** Đồng bộ lại cờ `books.isAvailable` dựa trên số bản sao thực sự có thể mượn (`available` + `new`/`good`). */
+  private async syncBookAvailability(bookId: string): Promise<void> {
+    const availableCount = await this.copies.count({
+      where: {
+        bookId,
+        isAvailable: true,
+        status: DEFAULT_COPY_STATUS,
+        condition: In(['new', 'good']),
+      },
+    });
+    const book = await this.books.findOne({ where: { id: bookId } });
+    if (book) {
+      book.isAvailable = availableCount > 0;
+      await this.books.save(book);
+    }
   }
 
   /** Tạo mới một bản sao sách với mã barcode đã chuẩn hóa, vị trí kệ và tình trạng/trạng thái mặc định. */
@@ -75,7 +92,9 @@ export class BookCopyRepository {
       status,
       ...(options?.importedAt ? { importedAt: options.importedAt } : {}),
     });
-    return this.copies.save(copy);
+    const saved = await this.copies.save(copy);
+    await this.syncBookAvailability(bookId);
+    return saved;
   }
 
   /** Liệt kê toàn bộ bản sao của một đầu sách, sắp xếp theo mã barcode tăng dần. */
@@ -101,7 +120,9 @@ export class BookCopyRepository {
     }
     copy.isAvailable = copy.status === 'available';
     copy.updatedAt = new Date();
-    return this.copies.save(copy);
+    const saved = await this.copies.save(copy);
+    await this.syncBookAvailability(copy.bookId);
+    return saved;
   }
 
   /** Nhập hàng loạt bản sao cho một đầu sách, tự động bỏ qua các mã barcode đã tồn tại trong hệ thống. */
@@ -131,7 +152,9 @@ export class BookCopyRepository {
         importedAt: now,
       }))
     );
-    return this.copies.save(newCopies);
+    const saved = await this.copies.save(newCopies);
+    await this.syncBookAvailability(bookId);
+    return saved;
   }
 
   /** Cập nhật trạng thái sẵn sàng cho bản sao và đồng bộ lại cờ `isAvailable` của đầu sách tương ứng. */
@@ -139,13 +162,7 @@ export class BookCopyRepository {
     copy.isAvailable = isAvailable;
     copy.updatedAt = new Date();
     await this.copies.save(copy);
-
-    const availableCount = await this.copies.count({ where: { bookId: copy.bookId, isAvailable: true } });
-    const book = await this.books.findOne({ where: { id: copy.bookId } });
-    if (book) {
-      book.isAvailable = availableCount > 0;
-      await this.books.save(book);
-    }
+    await this.syncBookAvailability(copy.bookId);
   }
 
   /** Đếm tổng số bản sao (hoặc chỉ các bản sao đang sẵn sàng) của một đầu sách. */
