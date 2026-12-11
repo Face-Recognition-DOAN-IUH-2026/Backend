@@ -216,6 +216,34 @@ class MilvusClient:
             return hits
         return self._with_retry(_search)
 
+    def find_duplicate_user(
+        self,
+        *,
+        embedding: list[float],
+        exclude_user_id: str,
+        threshold: float,
+        top_k: int = 10,
+    ) -> dict[str, Any] | None:
+        """Tìm tài khoản khác có vector khuôn mặt trùng khớp (>= threshold), bỏ qua exclude_user_id."""
+        from collections import Counter
+
+        hits = self.search(embedding=embedding, top_k=top_k)
+        other_hits = [h for h in hits if h.get("user_id") and h["user_id"] != exclude_user_id]
+        if not other_hits:
+            return None
+
+        counts: Counter[str] = Counter()
+        scores: dict[str, float] = {}
+        for h in other_hits:
+            uid = h["user_id"]
+            counts[uid] += 1
+            scores[uid] = max(scores.get(uid, 0.0), float(h["score"]))
+
+        best_uid = max(scores, key=lambda uid: (counts[uid], scores[uid]))
+        if scores[best_uid] >= threshold:
+            return {"user_id": best_uid, "score": scores[best_uid], "votes": counts[best_uid]}
+        return None
+
     def delete_by_user_id(self, *, user_id: str) -> None:
         """Xóa toàn bộ vector khuôn mặt thuộc user_id trên Milvus."""
         def _delete():

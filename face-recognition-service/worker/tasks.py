@@ -336,6 +336,32 @@ def _resolve_image(object_key: str | None = None, image_data: str | None = None)
     return _process_from_minio(object_key)  # type: ignore[arg-type]
 
 
+def _check_duplicate_face(patron_id: str, norm_vec: list[float]) -> dict | None:
+    """Kiểm tra vector khuôn mặt mới có trùng với tài khoản khác trên Milvus hay không."""
+    threshold = _get_face_match_threshold()
+    dup = _get_milvus().find_duplicate_user(
+        embedding=norm_vec,
+        exclude_user_id=patron_id,
+        threshold=threshold,
+    )
+    if dup:
+        logger.warning(
+            "Duplicate face detected during enroll: new_patron=%s matched=%s score=%.4f (threshold=%.4f)",
+            patron_id,
+            dup["user_id"],
+            dup["score"],
+            threshold,
+        )
+        return {
+            "status": "error",
+            "error": "DUPLICATE_FACE",
+            "message": "Khuôn mặt đã được đăng ký cho tài khoản khác",
+            "matched_user_id": dup["user_id"],
+            "score": round(float(dup["score"]), 4),
+        }
+    return None
+
+
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
 def enroll_task(
     self,
@@ -403,6 +429,12 @@ def enroll_task(
             vec_sum,
             float(np.linalg.norm(vec_arr)),
         )
+
+        dup_err = _check_duplicate_face(patron_id, norm_vec)
+        if dup_err:
+            if object_key:
+                _delete_temp_frame(object_key)
+            return dup_err
 
         _get_milvus().delete_by_user_id_and_angle(user_id=patron_id, angle=angle)
         _get_milvus().insert_embedding(user_id=patron_id, angle=angle, embedding=norm_vec)
@@ -481,6 +513,10 @@ def batch_enroll_task(self, user_id: str, object_keys: list[str] | None = None) 
                 results.append({"angle": angle, "status": "error", "error": "FACE_DETECTION_FAILED"})
                 continue
             norm_vec = l2_normalize(vec)
+            dup_err = _check_duplicate_face(patron_id, norm_vec)
+            if dup_err:
+                results.append({"angle": angle, **dup_err})
+                continue
             _get_milvus().delete_by_user_id_and_angle(user_id=patron_id, angle=angle)
             _get_milvus().insert_embedding(user_id=patron_id, angle=angle, embedding=norm_vec)
             raw_data, _ = _resolve_image(object_keys[idx], None)
@@ -928,6 +964,11 @@ def enroll_face(self, patron_id: str, object_key: str, angle: str = "frontal") -
         # Cổng ra/vào vẫn chạy full anti-spoofing mỗi lượt.
 
         norm_vec = l2_normalize(face_result["embedding"])
+        dup_err = _check_duplicate_face(patron_id, norm_vec)
+        if dup_err:
+            _delete_temp_frame(object_key)
+            return dup_err
+
         _get_milvus().delete_by_user_id_and_angle(user_id=patron_id, angle=angle)
         milvus_id = str(_get_milvus().insert_embedding(user_id=patron_id, angle=angle, embedding=norm_vec))
         encrypted = encrypt_data(raw_data)
