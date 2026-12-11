@@ -540,6 +540,10 @@ router.post('/books/delete', requireDynamicPermission('books', 'delete'), async 
     if (body.book_ids.length > 50) throw new HttpError(400, 'Toi da 50 sach mot lan');
     const repo = new BorrowRepository();
     const result = await repo.bulkDeleteBooks(body.book_ids);
+    if (body.book_ids.length > 0 && result.deleted === 0 && result.errors.length > 0) {
+      res.status(409).json({ ...result, success: false, error: result.errors[0] });
+      return;
+    }
     res.json({ ...result, success: result.deleted > 0 && result.errors.length === 0 });
   } catch (error) {
     next(error);

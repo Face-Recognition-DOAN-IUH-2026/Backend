@@ -119,17 +119,82 @@ export class BorrowRepository {
     return this.bookRepo.getBooksByIsbns(isbns);
   }
 
-  /** Xóa một đầu sách cùng toàn bộ bản sao và các bản ghi mượn trả liên quan. */
+  /** Trả về Map<bookId, reason> cho các đầu sách đang có bản sao được mượn hoặc phiếu mượn chưa trả. */
+  private async getBooksWithActiveBorrows(bookIds: string[]): Promise<Map<string, string>> {
+    const blocked = new Map<string, string>();
+    if (bookIds.length === 0) return blocked;
+
+    const recordQb = this.records.createQueryBuilder('r');
+    if (typeof recordQb?.select === 'function') {
+      const activeRows = await recordQb
+        .select('r.book_id', 'bookId')
+        .where('r.book_id IN (:...bookIds)', { bookIds })
+        .andWhere('r.return_at IS NULL')
+        .andWhere("r.status IN ('borrowed', 'overdue')")
+        .getRawMany<{ bookId: string }>();
+
+      for (const row of activeRows) {
+        if (row.bookId) {
+          blocked.set(row.bookId, 'Sách đang có bản sao được mượn, không thể xóa đầu sách. Hãy xóa từng bản sao chưa mượn.');
+        }
+      }
+    }
+
+    const copyQb = this.copies.createQueryBuilder('c');
+    if (typeof copyQb?.select === 'function') {
+      const borrowedCopies = await copyQb
+        .select('c.book_id', 'bookId')
+        .where('c.book_id IN (:...bookIds)', { bookIds })
+        .andWhere("c.status = 'borrowed'")
+        .getRawMany<{ bookId: string }>();
+
+      for (const row of borrowedCopies) {
+        if (row.bookId && !blocked.has(row.bookId)) {
+          blocked.set(row.bookId, 'Sách đang có bản sao được mượn, không thể xóa đầu sách. Hãy xóa từng bản sao chưa mượn.');
+        }
+      }
+    }
+
+    return blocked;
+  }
+
+  /** Xóa một đầu sách cùng toàn bộ bản sao chưa mượn và lịch sử liên quan (chặn nếu đang có bản sao được mượn). */
   async deleteBookAndCopies(bookId: string): Promise<void> {
+    const blocked = await this.getBooksWithActiveBorrows([bookId]);
+    const reason = blocked.get(bookId);
+    if (reason) {
+      throw new HttpError(409, reason);
+    }
     await this.recordRepo.deleteBookAndCopiesRecords(bookId);
     await this.bookRepo.deleteBookAndCopies(bookId);
   }
 
-  /** Xóa hàng loạt đầu sách cùng toàn bộ bản sao và bản ghi mượn trả liên quan theo danh sách mã định danh. */
+  /** Xóa hàng loạt đầu sách cùng toàn bộ bản sao và bản ghi mượn trả liên quan (bỏ qua đầu sách đang có bản sao được mượn). */
   async bulkDeleteBooks(bookIds: string[]): Promise<{ deleted: number; errors: string[] }> {
-    // Preserve original behaviour: also delete borrow records for the books.
-    await this.recordRepo.bulkDeleteBooksRecords(bookIds);
-    return this.bookRepo.bulkDeleteBooks(bookIds);
+    if (bookIds.length === 0) return { deleted: 0, errors: [] };
+    const blocked = await this.getBooksWithActiveBorrows(bookIds);
+    const errors: string[] = [];
+    const deletableIds: string[] = [];
+
+    for (const id of bookIds) {
+      const reason = blocked.get(id);
+      if (reason) {
+        errors.push(`Book ${id}: ${reason}`);
+      } else {
+        deletableIds.push(id);
+      }
+    }
+
+    if (deletableIds.length === 0) {
+      return { deleted: 0, errors };
+    }
+
+    await this.recordRepo.bulkDeleteBooksRecords(deletableIds);
+    const result = await this.bookRepo.bulkDeleteBooks(deletableIds);
+    return {
+      deleted: result.deleted,
+      errors: [...errors, ...result.errors],
+    };
   }
 
   /** Cập nhật hàng loạt giá bìa cho danh sách đầu sách và trả về số lượng bản ghi đã cập nhật. */
@@ -612,7 +677,7 @@ export class BorrowRepository {
   async disposeCopy(copyId: string): Promise<{ detached: number }> {
     const copy = await this.copies.findOne({ where: { id: copyId } });
     if (!copy) throw new HttpError(404, 'Bản sao không tồn tại');
-    if (await this.hasActiveBorrowsForCopy(copyId)) {
+    if (copy.status === 'borrowed' || (await this.hasActiveBorrowsForCopy(copyId))) {
       throw new HttpError(409, 'Bản sao đang được mượn nên không thể xóa');
     }
     const history = await this.findRecordsByCopyId(copyId);
@@ -621,6 +686,18 @@ export class BorrowRepository {
     }
     if (history.length > 0) await this.records.save(history);
     await this.copies.remove(copy);
+
+    if (copy.bookId && typeof this.copies?.count === 'function' && typeof this.books?.findOne === 'function') {
+      const availableCount = await this.copies.count({
+        where: { bookId: copy.bookId, status: 'available' },
+      });
+      const book = await this.books.findOne({ where: { id: copy.bookId } });
+      if (book && book.isAvailable !== (availableCount > 0)) {
+        book.isAvailable = availableCount > 0;
+        await this.books.save(book);
+      }
+    }
+
     return { detached: history.length };
   }
 
