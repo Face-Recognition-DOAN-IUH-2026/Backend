@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import multer from 'multer';
-import { requireRole } from '../../../shared/auth';
+import { requireRole, requireDynamicPermission } from '../../../shared/auth';
 import type { AuthRequest } from '../../../shared/auth/types';
 import { ragService } from '../services/RagService';
 
@@ -29,7 +29,7 @@ const upload = multer({
 
 router.post(
   '/upload',
-  requireRole(['admin']),
+  requireDynamicPermission('settings', 'update'),
   upload.single('file'),
   async (req: AuthRequest, res: Response) => {
     try {
@@ -96,7 +96,7 @@ router.get('/documents', requireRole(['admin', 'staff']), async (_req: AuthReque
   }
 });
 
-router.delete('/documents/:source', requireRole(['admin']), async (req: AuthRequest, res: Response) => {
+router.delete('/documents/:source', requireDynamicPermission('settings', 'delete'), async (req: AuthRequest, res: Response) => {
   try {
     const source = req.params.source;
     if (!source) {

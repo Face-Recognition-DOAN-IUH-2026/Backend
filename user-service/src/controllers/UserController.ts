@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import type { AuthRequest } from '../../../shared/auth/types';
 import { userService } from '../services';
+import { permissionService } from '../services/PermissionService';
 
 const AVATAR_MAX_SIZE = 5 * 1024 * 1024;
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
@@ -28,9 +29,13 @@ export class UserController {
         return;
       }
       const callerId = req.user?.userId || req.user?.id;
-      if (req.user?.role !== 'admin' && callerId !== id) {
-        res.status(403).json({ error: 'Forbidden' });
-        return;
+      const callerRole = req.user?.role || 'patron';
+      if (callerRole !== 'admin' && callerId !== id) {
+        const effective = await permissionService.getEffectivePermissions(callerId || '', callerRole);
+        if (!effective?.crud?.settings?.read) {
+          res.status(403).json({ error: 'Forbidden' });
+          return;
+        }
       }
       const user = await userService.getUserById(id);
       res.json(user);
