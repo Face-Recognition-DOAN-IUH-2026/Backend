@@ -293,6 +293,8 @@ def _get_user_info(user_id: str) -> dict | None:
                 "id": str(data["id"]),
                 "email": data["email"],
                 "full_name": data.get("full_name") or data.get("fullName"),
+                "student_code": data.get("student_code") or data.get("studentCode"),
+                "card_number": data.get("card_number") or data.get("cardNumber"),
                 "role": data["role"],
                 "created_at": str(data.get("created_at") or data.get("createdAt")) if data.get("created_at") or data.get("createdAt") else None,
             }
@@ -620,19 +622,35 @@ def identify_task(self, object_key: str | None = None, image_data: str | None = 
         norm_vec = l2_normalize(vec)
         results = _get_milvus().search(embedding=norm_vec, top_k=5)
         matches = []
+        user_cache: dict[str, dict] = {}
         for h in results:
             pid = h["user_id"]
-            user = _get_user_info(pid) or {"id": pid}
+            if pid not in user_cache:
+                user_cache[pid] = _get_user_info(pid) or {"id": pid}
+            user = user_cache[pid]
             matches.append({
                 "user_id": pid,
                 "score": float(h["score"]),
                 "email": user.get("email"),
                 "full_name": user.get("full_name"),
+                "student_code": user.get("student_code"),
                 "role": user.get("role"),
                 "created_at": user.get("created_at"),
             })
+        best = _resolve_best_match(results)
+        best_match = None
+        if best:
+            best_user = user_cache.get(best["user_id"], {})
+            best_match = {
+                "user_id": best["user_id"],
+                "score": float(best["score"]),
+                "votes": best["votes"],
+                "email": best_user.get("email"),
+                "full_name": best_user.get("full_name"),
+                "student_code": best_user.get("student_code"),
+            }
         if object_key: _delete_temp_frame(object_key)
-        result = {"status": "success", "matches": matches}
+        result = {"status": "success", "matches": matches, "best_match": best_match}
         try:
             _publish_face_result(self.request.id, "identify", "SUCCESS", result)
         except Exception as pub_exc:
