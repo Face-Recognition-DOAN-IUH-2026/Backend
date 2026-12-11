@@ -113,11 +113,11 @@ const authLimiter = rateLimit({
   message: { error: 'Too many login attempts', detail: 'Quá nhiều lần đăng nhập, vui lòng thử lại sau' },
 });
 
-// Face rate limiter — active only in production
+// Face rate limiter — active only in production, skips read/preflight requests
 const faceLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  skip: (req) => config.nodeEnv !== 'production',
+  windowMs: config.faceRateLimit?.windowMs ?? 60_000,
+  max: config.faceRateLimit?.max ?? 120,
+  skip: (req) => config.nodeEnv !== 'production' || req.method === 'GET' || req.method === 'OPTIONS',
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many face recognition attempts', detail: 'Quá nhiều lần nhận diện, vui lòng thử lại sau' },
@@ -397,14 +397,14 @@ app.use('/api/kiosk', faceLimiter, createProxyMiddleware({
 }));
 
 // Camera operations
-app.use('/api/camera', faceLimiter, createProxyMiddleware({
+app.use('/api/camera', createProxyMiddleware({
   target: config.services.faceRecognitionApi,
   changeOrigin: true,
   pathRewrite: stripApiPrefixFromOriginalPath,
 }));
 
 // Async tasks
-app.use('/api/tasks', faceLimiter, createProxyMiddleware({
+app.use('/api/tasks', createProxyMiddleware({
   target: config.services.faceRecognitionApi,
   changeOrigin: true,
   pathRewrite: stripApiPrefixFromOriginalPath,
@@ -420,7 +420,7 @@ const accessProxy = createProxyMiddleware({
   pathRewrite: stripApiPrefixFromOriginalPath,
 });
 
-app.use('/api/access', faceLimiter, accessProxy);
+app.use('/api/access', accessProxy);
 
 const aiProxyOpts = {
   target: config.services.aiService,

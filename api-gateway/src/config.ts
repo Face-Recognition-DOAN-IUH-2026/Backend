@@ -20,4 +20,8 @@ export const config = {
     windowMs: parseInt(process.env.API_RATE_LIMIT_WINDOW_MS || '60000', 10),
     max: parseInt(process.env.API_RATE_LIMIT_MAX || (process.env.NODE_ENV === 'production' ? '600' : '5000'), 10),
   },
+  faceRateLimit: {
+    windowMs: parseInt(process.env.FACE_RATE_LIMIT_WINDOW_MS || '60000', 10),
+    max: parseInt(process.env.FACE_RATE_LIMIT_MAX || '120', 10),
+  },
 };
