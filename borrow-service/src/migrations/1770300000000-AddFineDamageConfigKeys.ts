@@ -18,8 +18,8 @@ export class AddFineDamageConfigKeys1770300000000 implements MigrationInterface 
     for (const [category, key, value, label, description] of rows) {
       await queryRunner.query(
         `INSERT INTO system_configs (category, config_key, config_value, label, description)
-         SELECT $1, $2, $3::jsonb, $4, $5
-         WHERE NOT EXISTS (SELECT 1 FROM system_configs WHERE category = $1 AND config_key = $2)`,
+         SELECT $1::varchar, $2::varchar, $3::jsonb, $4::varchar, $5::text
+         WHERE NOT EXISTS (SELECT 1 FROM system_configs WHERE category = $1::varchar AND config_key = $2::varchar)`,
         [category, key, value, label, description],
       );
     }
