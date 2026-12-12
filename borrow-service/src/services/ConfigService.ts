@@ -61,10 +61,29 @@ export function invalidateConfigCache() {
   lastFineCacheTime = 0;
 }
 
+/** Khử trùng danh sách cấu hình theo cặp (category, configKey), giữ lại bản ghi cập nhật mới nhất. */
+function dedupeConfigs(configs: SystemConfig[]): SystemConfig[] {
+  const map = new Map<string, SystemConfig>();
+  for (const c of configs) {
+    const key = `${c.category}:${c.configKey}`;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, c);
+      continue;
+    }
+    const existingTime = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
+    const currentTime = c.updatedAt ? new Date(c.updatedAt).getTime() : 0;
+    if (currentTime >= existingTime) {
+      map.set(key, c);
+    }
+  }
+  return Array.from(map.values());
+}
+
 export class ConfigService {
   /** Lấy toàn bộ cấu hình hệ thống được nhóm theo từng danh mục, ẩn giá trị của các khóa được mã hóa. */
   async getAll(): Promise<Record<string, SystemConfigEntry[]>> {
-    const configs = await repo().find({ order: { category: 'ASC', configKey: 'ASC' } });
+    const configs = dedupeConfigs(await repo().find({ order: { category: 'ASC', configKey: 'ASC' } }));
     const grouped: Record<string, SystemConfigEntry[]> = {};
     for (const c of configs) {
       if (!grouped[c.category]) grouped[c.category] = [];
@@ -85,10 +104,10 @@ export class ConfigService {
 
   /** Lấy danh sách cấu hình thuộc một danh mục cụ thể, ném lỗi nếu không tìm thấy danh mục. */
   async getByCategory(category: string): Promise<SystemConfigEntry[]> {
-    const configs = await repo().find({
+    const configs = dedupeConfigs(await repo().find({
       where: { category },
       order: { configKey: 'ASC' },
-    });
+    }));
     if (configs.length === 0) throw new NotFoundError(`Category "${category}" not found`);
     return configs.map((c) => ({
       id: c.id,

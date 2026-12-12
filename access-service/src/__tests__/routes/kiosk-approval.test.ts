@@ -3,6 +3,7 @@ import request from 'supertest';
 jest.mock('../../../shared/auth', () => ({
   createAuth: () => (_req: any, _res: any, next: any) => next(),
   requireRole: () => (_req: any, _res: any, next: any) => next(),
+  requireDynamicPermission: () => (_req: any, _res: any, next: any) => next(),
   createInternalAuth: () => (_req: any, _res: any, next: any) => next(),
   HttpError: class HttpError extends Error {
     constructor(public statusCode: number, message: string) {

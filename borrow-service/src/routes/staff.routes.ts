@@ -39,7 +39,7 @@ async function getOrCreateBookAndCopy(repo: BorrowRepository, barcode: string, i
 }
 
 // POST /slip/lookup (đã đóng alias /staff/slip/lookup của Mobile)
-router.post('/slip/lookup', requireRole(['admin', 'staff']), async (req: AuthRequest, res, next) => {
+router.post('/slip/lookup', requireDynamicPermission('borrows', 'read'), async (req: AuthRequest, res, next) => {
   try {
     const body = z.object({
       patron_id: z.string().min(1),
@@ -368,7 +368,7 @@ router.post('/return/record/:record_id', requireDynamicPermission('borrows', 'up
 });
 
 // GET /barcode/:barcode
-router.get('/barcode/:barcode', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/barcode/:barcode', requireDynamicPermission('borrows', 'read'), async (req, res, next) => {
   try {
     const repo = new BorrowRepository();
     const copy = await findCopyByBarcode(repo, sanitizeBarcode(req.params.barcode));
@@ -382,7 +382,7 @@ router.get('/barcode/:barcode', requireRole(['admin', 'staff']), async (req, res
 });
 
 // GET /slips — Danh sách tất cả phiếu mượn kèm tab đếm theo trạng thái & tìm kiếm
-router.get('/slips', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/slips', requireDynamicPermission('borrows', 'read'), async (req, res, next) => {
   try {
     const query = z.object({
       status: z.enum(['all', 'active', 'returned', 'overdue']).optional().default('all'),
@@ -443,7 +443,7 @@ router.get('/slips', requireRole(['admin', 'staff']), async (req, res, next) => 
 });
 
 // GET /slips/:id — Chi tiết một phiếu mượn và danh sách sách mượn bên trong
-router.get('/slips/:id', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/slips/:id', requireDynamicPermission('borrows', 'read'), async (req, res, next) => {
   try {
     const slipId = z.string().uuid().parse(req.params.id);
     const repo = new BorrowRepository();
@@ -485,7 +485,7 @@ router.get('/slips/:id', requireRole(['admin', 'staff']), async (req, res, next)
 });
 
 // GET /active-borrowers
-router.get(['/active-borrowers', '/staff/active-borrowers'], requireRole(['admin', 'staff']), async (_req, res, next) => {
+router.get(['/active-borrowers', '/staff/active-borrowers'], requireDynamicPermission('borrows', 'read'), async (_req, res, next) => {
   try {
     const repo = new BorrowRepository();
     const records = await repo.getAllActiveBorrows();
@@ -516,7 +516,7 @@ router.get(['/active-borrowers', '/staff/active-borrowers'], requireRole(['admin
 });
 
 // GET /active
-router.get('/active', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/active', requireDynamicPermission('borrows', 'read'), async (req, res, next) => {
   try {
     const records = await new BorrowRepository().getAllActiveBorrows();
     res.json(records.map(serializeBorrowRecord));
@@ -526,7 +526,7 @@ router.get('/active', requireRole(['admin', 'staff']), async (req, res, next) =>
 });
 
 // GET /patrons/:student_code/active
-router.get(['/patrons/:student_code/active', '/staff/patrons/:student_code/active'], requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get(['/patrons/:student_code/active', '/staff/patrons/:student_code/active'], requireDynamicPermission('borrows', 'read'), async (req, res, next) => {
   try {
     const raw = await lookupPatronByStudentCode(req.params.student_code);
     const status = raw.current_status || raw.currentStatus;
@@ -551,7 +551,7 @@ router.get(['/patrons/:student_code/active', '/staff/patrons/:student_code/activ
 });
 
 // GET /patrons/:student_code/history
-router.get('/patrons/:student_code/history', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/patrons/:student_code/history', requireDynamicPermission('borrows', 'read'), async (req, res, next) => {
   try {
     const raw = await lookupPatronByStudentCode(req.params.student_code);
     const status = raw.current_status || raw.currentStatus;
@@ -567,7 +567,7 @@ router.get('/patrons/:student_code/history', requireRole(['admin', 'staff']), as
 });
 
 // GET /patrons/id/:patron_id/history
-router.get('/patrons/id/:patron_id/history', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/patrons/id/:patron_id/history', requireDynamicPermission('borrows', 'read'), async (req, res, next) => {
   try {
     const records = await new BorrowRepository().getBorrowsByPatron(req.params.patron_id, req.query.status_filter as string | undefined);
     res.json(records.map(serializeBorrowRecord));
@@ -577,7 +577,7 @@ router.get('/patrons/id/:patron_id/history', requireRole(['admin', 'staff']), as
 });
 
 // GET /stats
-router.get('/stats', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/stats', requireDynamicPermission('stats', 'read'), async (req, res, next) => {
   try {
     res.json(await new BorrowRepository().getStats());
   } catch (error) {
@@ -586,7 +586,7 @@ router.get('/stats', requireRole(['admin', 'staff']), async (req, res, next) => 
 });
 
 // GET /stats/finance
-router.get('/stats/finance', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/stats/finance', requireDynamicPermission('stats', 'read'), async (req, res, next) => {
   try {
     const rawMonths = req.query.months ? Number(req.query.months) : 6;
     const months = Math.min(Math.max(isNaN(rawMonths) ? 6 : rawMonths, 1), 24);
@@ -597,7 +597,7 @@ router.get('/stats/finance', requireRole(['admin', 'staff']), async (req, res, n
 });
 
 // GET /stats/inventory
-router.get('/stats/inventory', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/stats/inventory', requireDynamicPermission('stats', 'read'), async (req, res, next) => {
   try {
     res.json(await new BorrowRepository().getInventoryStats());
   } catch (error) {
@@ -606,7 +606,7 @@ router.get('/stats/inventory', requireRole(['admin', 'staff']), async (req, res,
 });
 
 // GET /stats/report?from=&to=
-router.get('/stats/report', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/stats/report', requireDynamicPermission('stats', 'read'), async (req, res, next) => {
   try {
     const from = typeof req.query.from === 'string' && req.query.from ? new Date(req.query.from) : undefined;
     const to = typeof req.query.to === 'string' && req.query.to ? new Date(req.query.to) : undefined;
@@ -619,7 +619,7 @@ router.get('/stats/report', requireRole(['admin', 'staff']), async (req, res, ne
 });
 
 // GET /stats/condition-distribution — copy counts by condition and status
-router.get('/stats/condition-distribution', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/stats/condition-distribution', requireDynamicPermission('stats', 'read'), async (req, res, next) => {
   try {
     res.json(await new BorrowRepository().getConditionDistribution());
   } catch (error) {
@@ -628,7 +628,7 @@ router.get('/stats/condition-distribution', requireRole(['admin', 'staff']), asy
 });
 
 // GET /stats/condition-attention — copies needing repair/disposal review
-router.get('/stats/condition-attention', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/stats/condition-attention', requireDynamicPermission('stats', 'read'), async (req, res, next) => {
   try {
     const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 500);
     const { summary, items } = await new BorrowRepository().getConditionAttention(limit);

@@ -1,7 +1,8 @@
-import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
 @Entity({ name: 'system_configs' })
 @Index(['category'])
+@Unique(['category', 'configKey'])
 export class SystemConfig {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

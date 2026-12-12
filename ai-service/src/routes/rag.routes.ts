@@ -86,7 +86,7 @@ router.post(
   },
 );
 
-router.get('/documents', requireRole(['admin', 'staff']), async (_req: AuthRequest, res: Response) => {
+router.get('/documents', requireDynamicPermission('ai_tools', 'read'), async (_req: AuthRequest, res: Response) => {
   try {
     const docs = await ragService.listDocuments();
     res.json({ success: true, data: docs });

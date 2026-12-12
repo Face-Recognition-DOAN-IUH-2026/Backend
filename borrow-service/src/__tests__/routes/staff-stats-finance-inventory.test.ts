@@ -17,7 +17,15 @@ jest.mock('../../middlewares/auth', () => ({
     }
     next();
   },
-  requireDynamicPermission: (_resource: string, _action: string) => (req: any, res: any, next: any) => next(),
+  requireDynamicPermission: (_resource: string, _action: string) => (req: any, res: any, next: any) => {
+    const role = req.headers['x-test-role'] || 'staff';
+    req.user = req.user || { id: STAFF_UUID, email: `${role}@test.com`, role };
+    if (role === 'patron') {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    next();
+  },
 }));
 
 jest.mock('../../repositories/BorrowRepository', () => ({
