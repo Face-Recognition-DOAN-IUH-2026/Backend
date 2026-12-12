@@ -13,7 +13,13 @@ from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.dependencies import get_current_user, get_db_session, require_internal_key_or_staff, require_role
+from api.dependencies import (
+    get_current_user,
+    get_db_session,
+    require_dynamic_permission,
+    require_internal_key_or_staff,
+    require_role,
+)
 from core.schemas import PatronCreate, PatronPublic, PatronUpdate, PatronLoginRequest, PatronAuthResponse
 from core.service_token import get_auth_headers
 from core.uploads import validate_image_upload
@@ -147,7 +153,7 @@ async def search_patrons(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=1000),
     db: AsyncSession = Depends(get_db_session),
-    _=Depends(get_current_user),
+    _=Depends(require_dynamic_permission("patrons", "read")),
 ):
     """Tìm kiếm danh sách độc giả phân trang kèm trạng thái đã đăng ký khuôn mặt."""
     result = await _proxy_to_user_service(
@@ -235,7 +241,7 @@ async def check_batch_enrollment_status(
 async def get_patron(
     patron_id: uuid.UUID,
     db: AsyncSession = Depends(get_db_session),
-    _=Depends(get_current_user),
+    _=Depends(require_dynamic_permission("patrons", "read")),
 ):
     """Lấy thông tin chi tiết một độc giả theo patron_id."""
     result = await _proxy_to_user_service("GET", f"/internal/patrons/{patron_id}")
@@ -246,7 +252,7 @@ async def get_patron(
 async def create_patron(
     body: PatronCreate,
     db: AsyncSession = Depends(get_db_session),
-    _=Depends(get_current_user),
+    _=Depends(require_dynamic_permission("patrons", "create")),
 ):
     """Tạo hồ sơ độc giả mới thông qua user-service."""
     body_dict = body.model_dump()
@@ -262,7 +268,7 @@ async def update_patron(
     patron_id: uuid.UUID,
     body: PatronUpdate,
     db: AsyncSession = Depends(get_db_session),
-    _=Depends(get_current_user),
+    _=Depends(require_dynamic_permission("patrons", "update")),
 ):
     """Cập nhật thông tin độc giả thông qua user-service."""
     body_dict = body.model_dump(mode='json', exclude_none=True)
@@ -277,7 +283,7 @@ async def update_patron(
 @router.delete("/{patron_id}")
 async def delete_patron(
     patron_id: uuid.UUID,
-    _=Depends(get_current_user),
+    _=Depends(require_dynamic_permission("patrons", "delete")),
 ):
     """Xóa độc giả theo patron_id thông qua user-service."""
     return await _proxy_to_user_service("DELETE", f"/internal/patrons/{patron_id}")
@@ -292,7 +298,7 @@ async def enroll_patron_face_batch(
     down: UploadFile = File(...),
     consent_given: bool = Form(False),
     db: AsyncSession = Depends(get_db_session),
-    _=Depends(get_current_user),
+    _=Depends(require_dynamic_permission("ai_tools", "create")),
 ):
     """Nhận 4 ảnh khuôn mặt của độc giả, lưu tạm vào MinIO và đẩy Celery xử lý."""
     repo = PatronRepository(db)

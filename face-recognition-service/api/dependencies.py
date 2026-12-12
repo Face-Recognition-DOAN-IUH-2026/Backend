@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import logging
 import secrets as _secrets
 
 from fastapi import Depends, HTTPException, Request, status
@@ -9,6 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.security import decode_token
 from infra.config import settings
 from infra.database import async_session_factory
+from infra.redis_cache import redis_client
+
+logger = logging.getLogger(__name__)
 
 security = HTTPBearer()
 
@@ -110,3 +115,86 @@ def require_role(required_role: str):
         return current_user
 
     return role_checker
+
+
+# Đồng bộ với DEFAULT_ROLE_CONFIGS trong Backend/shared/auth/permissions.ts
+DEFAULT_ROLE_CRUD: dict[str, dict[str, dict[str, bool]]] = {
+    "staff": {
+        "books": {"create": True, "read": True, "update": True, "delete": False, "approve": False, "print": True},
+        "patrons": {"create": True, "read": True, "update": True, "delete": False, "approve": True, "print": True},
+        "borrows": {"create": True, "read": True, "update": True, "delete": False, "approve": True, "print": True},
+        "schedules": {"create": False, "read": True, "update": False, "delete": False, "approve": False, "print": True},
+        "ai_tools": {"create": True, "read": True, "update": True, "delete": False, "approve": False, "print": False},
+        "settings": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
+        "stats": {"create": False, "read": True, "update": False, "delete": False, "approve": False, "print": True},
+    },
+    "patron": {
+        "books": {"create": False, "read": True, "update": False, "delete": False, "approve": False, "print": False},
+        "patrons": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
+        "borrows": {"create": True, "read": True, "update": False, "delete": False, "approve": False, "print": False},
+        "schedules": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
+        "ai_tools": {"create": True, "read": True, "update": False, "delete": False, "approve": False, "print": False},
+        "settings": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
+        "stats": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
+    },
+}
+
+
+def _resolve_dynamic_crud_allowed(
+    role: str,
+    role_config: dict | None,
+    user_override: dict | None,
+    resource: str,
+    action: str,
+) -> bool:
+    """Tính quyền hiệu lực (base + grantedCrud - revokedCrud, revoked ưu tiên hơn)."""
+    base_crud = (
+        (role_config or {}).get("crud")
+        or DEFAULT_ROLE_CRUD.get(role)
+        or DEFAULT_ROLE_CRUD["patron"]
+    )
+    allowed = bool((base_crud.get(resource) or {}).get(action, False))
+    if user_override and user_override.get("enabled"):
+        if ((user_override.get("grantedCrud") or {}).get(resource) or {}).get(action) is True:
+            allowed = True
+        if ((user_override.get("revokedCrud") or {}).get(resource) or {}).get(action) is True:
+            allowed = False
+    return allowed
+
+
+def require_dynamic_permission(resource: str, action: str):
+    """Kiểm tra quyền động từ Redis (đồng bộ với shared/auth/permissions.ts, fail-closed)."""
+
+    async def permission_checker(current_user: dict = Depends(get_current_user)) -> dict:
+        role = (current_user.get("role") or "patron").lower()
+        if role == "admin":
+            return current_user
+
+        user_id = current_user.get("id") or ""
+        try:
+            raw_role = redis_client.get(f"rbac:role:{role}")
+            raw_user = redis_client.get(f"rbac:user:{user_id}") if user_id else None
+            role_config = json.loads(raw_role) if raw_role else None
+            user_override = json.loads(raw_user) if raw_user else None
+        except Exception as exc:
+            logger.warning(
+                "[PermissionMiddleware] Failed to resolve from Redis, denying (fail-closed): user=%s role=%s req=%s:%s err=%s",
+                user_id,
+                role,
+                resource,
+                action,
+                exc,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Không thể xác minh quyền truy cập, vui lòng thử lại",
+            )
+
+        if not _resolve_dynamic_crud_allowed(role, role_config, user_override, resource, action):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Bạn không có quyền {action} trên tài nguyên {resource}",
+            )
+        return current_user
+
+    return permission_checker
