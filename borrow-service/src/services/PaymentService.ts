@@ -8,145 +8,40 @@ import { activateCardAutoFine } from '../clients/UserServiceClient';
 import { publishEvent } from '../utils/eventPublisher';
 import { generatePaymentRef } from '../utils/fineCalculator';
 import { HttpError } from '../../../shared/error-handler';
+import {
+  CreatePaymentOrderResult,
+  ReconcileReason,
+  ReconcileSummary,
+  SettlementResult,
+  TERMINAL_ORDER_STATUSES,
+  generateSepayQrData,
+  generateVietQrData,
+  isTerminalOrderStatus,
+  partitionSettlementRecords,
+  sumRecordAmount,
+  verifyHmacSignature,
+} from './payment/helpers';
+import {
+  listReconcileOrders as queryReconcileOrders,
+  acknowledgeReconcile as ackReconcileOrder,
+  ReconcileOrderListParams,
+  ReconcileOrderListResult,
+  AcknowledgeReconcileResult,
+} from './payment/reconcile';
 
-export interface CreatePaymentOrderResult {
-  id: string;
-  orderCode: string;
-  patronId: string;
-  amount: number;
-  status: PaymentOrderStatus;
-  paymentMethod: PaymentMethodType;
-  qrUrl: string | null;
-  qrData: string | null;
-  expiresAt: Date;
-  recordIds: string[];
-  bankCode?: string;
-  bankName?: string;
-  accountNumber?: string;
-  accountName?: string;
-  transferContent?: string;
-}
-
-/** Tạo đường dẫn ảnh QR VietQR và chuỗi dữ liệu thanh toán cho đơn thu phạt. */
-export function generateVietQrData(
-  orderCode: string,
-  amount: number,
-  bankCode = process.env.VIETQR_BANK_CODE || 'MB',
-  accountNumber = process.env.VIETQR_ACCOUNT_NUMBER || process.env.SEPAY_ACCOUNT_NUMBER || '',
-  accountName = process.env.VIETQR_ACCOUNT_NAME || process.env.SEPAY_ACCOUNT_NAME || 'THU VIEN DAI HOC CONG NGHIEP TPHCM',
-): { qrUrl: string; qrData: string } {
-  const qrUrl = `https://img.vietqr.io/image/${bankCode}-${accountNumber}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(orderCode)}&accountName=${encodeURIComponent(accountName)}`;
-  const qrData = `vietqr://pay?bank=${bankCode}&acc=${accountNumber}&amount=${amount}&msg=${encodeURIComponent(orderCode)}`;
-  return { qrUrl, qrData };
-}
-
-/** Tạo đường dẫn ảnh QR SePay (Napas 247) và chuỗi dữ liệu thanh toán cho đơn thu phạt. */
-export function generateSepayQrData(
-  orderCode: string,
-  amount: number,
-  bankCode = process.env.SEPAY_BANK_CODE || 'MB',
-  accountNumber = process.env.SEPAY_ACCOUNT_NUMBER || '',
-  accountName = process.env.SEPAY_ACCOUNT_NAME || 'THU VIEN DAI HOC CONG NGHIEP TPHCM',
-): { qrUrl: string; qrData: string } {
-  // SePay QR service provides clean, instant QR images with Napas 247 compatibility
-  const qrUrl = `https://qr.sepay.vn/img?acc=${accountNumber}&bank=${bankCode}&amount=${amount}&des=${encodeURIComponent(orderCode)}&template=compact`;
-  const qrData = `vietqr://pay?bank=${bankCode}&acc=${accountNumber}&amount=${amount}&msg=${encodeURIComponent(orderCode)}`;
-  return { qrUrl, qrData };
-}
-
-/** Xác thực chữ ký HMAC-SHA256 của payload webhook thanh toán bằng phép so sánh an toàn theo thời gian. */
-export function verifyHmacSignature(payload: any, signature: string, secretKey: string): boolean {
-  try {
-    const checkAgainst = (data: any) => {
-      const rawData = typeof data === 'string' ? data : JSON.stringify(data);
-      const expected = crypto.createHmac('sha256', secretKey).update(rawData).digest('hex');
-      const sigBuf = Buffer.from(signature, 'hex');
-      const expBuf = Buffer.from(expected, 'hex');
-      if (sigBuf.length !== expBuf.length) return false;
-      return crypto.timingSafeEqual(sigBuf, expBuf);
-    };
-
-    if (checkAgainst(payload)) return true;
-
-    // If payload has signature field stripped
-    if (typeof payload === 'object' && payload !== null && 'signature' in payload) {
-      const { signature: _sig, ...rest } = payload;
-      if (checkAgainst(rest)) return true;
-      if (payload.data && checkAgainst(payload.data)) return true;
-    }
-
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * BLF-PAY-01 — statuses that mean the order will never settle again.
- * Settlement must short-circuit on these instead of re-applying the payment.
- */
-export const TERMINAL_ORDER_STATUSES: PaymentOrderStatus[] = [
-  'completed',
-  'reconcile_needed',
-  'refunded',
-  'cancelled',
-];
-
-/** Kiểm tra trạng thái đơn thanh toán đã ở trạng thái kết thúc (không thể tất toán lại) hay chưa. */
-export function isTerminalOrderStatus(status: PaymentOrderStatus): boolean {
-  return TERMINAL_ORDER_STATUSES.includes(status);
-}
-
-export type ReconcileReason =
-  | 'all_records_already_paid'
-  | 'partial_already_paid'
-  /** A second bank transfer arrived for an order that had already settled. */
-  | 'duplicate_transfer_after_settlement'
-  /** Money arrived but the order's fine records no longer exist. */
-  | 'records_missing';
-
-export interface ReconcileSummary {
-  reason: ReconcileReason;
-  amount: number;
-  alreadyPaidRecordIds: string[];
-  settledRecordIds: string[];
-}
-
-export interface SettlementResult {
-  success: boolean;
-  orderCode: string;
-  alreadyCompleted: boolean;
-  activatedPatrons: string[];
-  reconcile?: ReconcileSummary;
-}
-
-/**
- * Split the records referenced by an order into the ones this payment may
- * settle and the ones that were already settled elsewhere (counter cash,
- * another gateway). Splitting — instead of blindly overwriting — is what makes
- * settlement non-destructive.
- */
-export function partitionSettlementRecords<T extends { finePaid: boolean }>(
-  records: T[],
-): { settleable: T[]; alreadyPaid: T[] } {
-  const settleable: T[] = [];
-  const alreadyPaid: T[] = [];
-  for (const record of records) {
-    (record.finePaid ? alreadyPaid : settleable).push(record);
-  }
-  return { settleable, alreadyPaid };
-}
-
-/** Tính tổng tiền phạt quá hạn và phí bồi thường hư hỏng của danh sách bản ghi mượn. */
-export function sumRecordAmount(
-  records: Array<{ fineAmount?: number | string | null; damageFee?: number | string | null }>,
-): number {
-  return records.reduce(
-    (total, record) =>
-      total + (Number(record.fineAmount) || 0) + (Number(record.damageFee) || 0),
-    0,
-  );
-}
+export {
+  CreatePaymentOrderResult,
+  ReconcileReason,
+  ReconcileSummary,
+  SettlementResult,
+  TERMINAL_ORDER_STATUSES,
+  generateSepayQrData,
+  generateVietQrData,
+  isTerminalOrderStatus,
+  partitionSettlementRecords,
+  sumRecordAmount,
+  verifyHmacSignature,
+};
 
 export class PaymentService {
   private repo: BorrowRepository;
@@ -587,66 +482,8 @@ export class PaymentService {
    * List orders that need manual reconciliation (default: `reconcile_needed`).
    * Newest first, paginated so the staff dashboard never pulls an unbounded set.
    */
-  async listReconcileOrders(params: {
-    status?: PaymentOrderStatus;
-    page?: number;
-    pageSize?: number;
-  } = {}): Promise<{
-    items: Array<{
-      orderCode: string;
-      patronId: string;
-      amount: number;
-      status: PaymentOrderStatus;
-      paymentMethod: PaymentMethodType;
-      recordIds: string[];
-      reconcileReason: string | null;
-      reconcileAmount: number | null;
-      alreadyPaidRecordIds: string[];
-      settledRecordIds: string[];
-      paidAt: Date | null;
-      reconcileAckBy: string | null;
-      reconcileAckAt: Date | null;
-      createdAt: Date;
-    }>;
-    total: number;
-    page: number;
-    pageSize: number;
-  }> {
-    const page = Math.max(params.page ?? 1, 1);
-    const pageSize = Math.min(Math.max(params.pageSize ?? 20, 1), 100);
-    const status = params.status ?? 'reconcile_needed';
-
-    const [orders, total] = await this.orderRepo.findAndCount({
-      where: { status },
-      order: { createdAt: 'DESC' },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-    });
-
-    return {
-      items: orders.map((order) => ({
-        orderCode: order.orderCode,
-        patronId: order.patronId,
-        amount: Number(order.amount),
-        status: order.status,
-        paymentMethod: order.paymentMethod,
-        recordIds: order.recordIds ?? [],
-        reconcileReason: order.reconcileReason ?? null,
-        reconcileAmount:
-          order.reconcileAmount === null || order.reconcileAmount === undefined
-            ? null
-            : Number(order.reconcileAmount),
-        alreadyPaidRecordIds: order.alreadyPaidRecordIds ?? [],
-        settledRecordIds: order.settledRecordIds ?? [],
-        paidAt: order.paidAt,
-        reconcileAckBy: order.reconcileAckBy ?? null,
-        reconcileAckAt: order.reconcileAckAt ?? null,
-        createdAt: order.createdAt,
-      })),
-      total,
-      page,
-      pageSize,
-    };
+  async listReconcileOrders(params: ReconcileOrderListParams = {}): Promise<ReconcileOrderListResult> {
+    return queryReconcileOrders(this.orderRepo, params);
   }
 
   /**
@@ -657,58 +494,8 @@ export class PaymentService {
     orderCode: string,
     staffId: string,
     note: string,
-  ): Promise<{
-    orderCode: string;
-    status: PaymentOrderStatus;
-    alreadyAcknowledged: boolean;
-    reconcileAckBy: string | null;
-    reconcileAckAt: Date | null;
-  }> {
-    const order = await this.orderRepo.findOne({ where: { orderCode } });
-    if (!order) {
-      throw new HttpError(404, `Không tìm thấy đơn thanh toán với mã: ${orderCode}`);
-    }
-
-    if (order.status === 'refunded') {
-      return {
-        orderCode: order.orderCode,
-        status: order.status,
-        alreadyAcknowledged: true,
-        reconcileAckBy: order.reconcileAckBy ?? null,
-        reconcileAckAt: order.reconcileAckAt ?? null,
-      };
-    }
-
-    if (order.status !== 'reconcile_needed') {
-      throw new HttpError(
-        409,
-        `Đơn ${orderCode} ở trạng thái ${order.status}, không cần đối soát`,
-        'ORDER_NOT_IN_RECONCILE',
-      );
-    }
-
-    const acknowledgedAt = new Date();
-    order.status = 'refunded';
-    order.reconcileAckBy = staffId;
-    order.reconcileAckNote = note;
-    order.reconcileAckAt = acknowledgedAt;
-    await this.orderRepo.save(order);
-
-    publishEvent('payment.refund_acknowledged', {
-      orderCode: order.orderCode,
-      patronId: order.patronId,
-      amount: Number(order.reconcileAmount) || 0,
-      acknowledgedBy: staffId,
-      acknowledgedAt,
-    });
-
-    return {
-      orderCode: order.orderCode,
-      status: order.status,
-      alreadyAcknowledged: false,
-      reconcileAckBy: staffId,
-      reconcileAckAt: acknowledgedAt,
-    };
+  ): Promise<AcknowledgeReconcileResult> {
+    return ackReconcileOrder(this.orderRepo, orderCode, staffId, note);
   }
 
   /**
