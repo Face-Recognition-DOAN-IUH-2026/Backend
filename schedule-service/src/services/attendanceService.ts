@@ -2,6 +2,7 @@ import { Repository, In } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import {
   GeofenceConfig,
+  LibraryZone,
   ScheduleAuditLog,
   StaffAttendance,
   StaffSchedule,
@@ -310,10 +311,23 @@ export class AttendanceService {
     const scheduleIds = [...new Set(items.map((i) => i.scheduleId))];
     const staff = staffIds.length ? await this.users.listStaff(staffIds) : [];
     const schedules = scheduleIds.length ? await this.schedules.findBy({ id: In(scheduleIds) }) : [];
-    return items.map((att) => ({
-      ...att,
-      staff: staff.find((s) => s.id === att.staffId) ?? null,
-      assignment: schedules.find((s) => s.id === att.scheduleId) ?? null,
+    const shiftIds = [...new Set(schedules.map((s) => s.shiftId).filter(Boolean))];
+    const zoneIds = [...new Set(schedules.map((s) => s.zoneId).filter(Boolean))];
+    const shifts = shiftIds.length ? await this.shifts.findBy({ id: In(shiftIds) }) : [];
+    const zones = zoneIds.length ? await AppDataSource.getRepository(LibraryZone).findBy({ id: In(zoneIds) }) : [];
+    const enrichedSchedules = schedules.map((s) => ({
+      ...s,
+      shift: shifts.find((sh) => sh.id === s.shiftId) ?? null,
+      zone: zones.find((z) => z.id === s.zoneId) ?? null,
     }));
+    return items.map((att) => {
+      const enriched = enrichedSchedules.find((s) => s.id === att.scheduleId) ?? null;
+      return {
+        ...att,
+        staff: staff.find((s) => s.id === att.staffId) ?? null,
+        assignment: enriched,
+        schedule: enriched,
+      };
+    });
   }
 }
