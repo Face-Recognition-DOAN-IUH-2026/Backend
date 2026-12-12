@@ -432,13 +432,16 @@ router.get(['/patrons/:student_code/active', '/staff/patrons/:student_code/activ
     }
     const patron = patronSummary(raw);
     const accessStatus = await getPatronRawAccessStatus(patron.id);
-    if (!accessStatus.inside) {
-      throw new HttpError(403, 'Độc giả chưa vào thư viện.');
-    }
     const repo = new BorrowRepository();
     const records = await repo.getActiveBorrowsByPatron(patron.id);
     const now = Date.now();
-    res.json({ patron, records: records.map(serializeBorrowRecord), total: records.length, overdue_count: records.filter((record) => record.dueAt.getTime() < now).length });
+    res.json({
+      patron,
+      inside: accessStatus.inside,
+      records: records.map(serializeBorrowRecord),
+      total: records.length,
+      overdue_count: records.filter((record) => record.dueAt.getTime() < now).length,
+    });
   } catch (error) {
     next(error);
   }
