@@ -227,6 +227,7 @@ services:
       DB_NAME: scheduledb
       DB_SCHEMA: schedule
       USER_SERVICE_URL: http://user-service:3001
+      ACCESS_SERVICE_URL: http://access-service:3003
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY in Backend/.env}
       TZ: Asia/Ho_Chi_Minh
     deploy:
