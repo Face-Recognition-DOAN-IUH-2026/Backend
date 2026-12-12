@@ -26,6 +26,14 @@ jest.mock('../../../shared/auth', () => ({
     }
     next();
   },
+  requireDynamicPermission: () => (req: any, res: any, next: any) => {
+    const role = req.user?.role || 'user';
+    if (!['admin', 'staff'].includes(role)) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    next();
+  },
   createInternalAuth: () => (req: any, res: any, next: any) => {
     if (req.headers['x-service-token'] !== 'valid-service-token') {
       res.status(403).json({ error: 'Service token required' });

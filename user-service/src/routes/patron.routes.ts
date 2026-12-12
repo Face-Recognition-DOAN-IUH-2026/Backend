@@ -53,7 +53,7 @@ router.post('/login', (req, res) => patronController.login(req, res));
 
 router.get('/me', auth, (req, res) => patronController.getMe(req, res));
 
-router.get('/stats', auth, (req, res) => patronController.getStats(req, res));
+router.get('/stats', auth, requireDynamicPermission('patrons', 'read'), (req, res) => patronController.getStats(req, res));
 
 router.put('/:id/password', auth, (req, res) => patronController.changePassword(req, res));
 

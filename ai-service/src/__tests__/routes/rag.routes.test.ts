@@ -24,6 +24,20 @@ function signToken(sub: string, role: string): string {
   );
 }
 
+jest.mock('../../../../shared/auth', () => {
+  const actual = jest.requireActual('../../../../shared/auth');
+  return {
+    ...actual,
+    requireDynamicPermission: (_resource: string, action: string) => (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      const role = (req as express.Request & { user?: { role?: string } }).user?.role;
+      if (role === 'admin' || (role === 'staff' && action === 'read')) {
+        return next();
+      }
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    },
+  };
+});
+
 jest.mock('../../services/RagService', () => ({
   ragService: {
     uploadDocument: jest.fn(),

@@ -216,7 +216,7 @@ router.delete('/geofence/:zoneId', requireDynamicPermission('schedules', 'delete
   res.json(await scheduleService.deleteGeofence(req.user!.userId, zoneId));
 }));
 
-router.post('/auto-checkout', requireRole(['admin']), asyncHandler(async (_req, res) => {
+router.post('/auto-checkout', requireDynamicPermission('schedules', 'update'), asyncHandler(async (_req, res) => {
   res.json(await scheduleService.autoCheckoutStaleAssignments());
 }));
 

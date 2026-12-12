@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z, ZodError } from 'zod';
 import { accessService } from '../services/AccessService';
-import { createAuth, requireRole } from '../../../shared/auth';
+import { createAuth, requireRole, requireDynamicPermission } from '../../../shared/auth';
 import { config } from '../config';
 
 const auth = createAuth({
@@ -83,7 +83,7 @@ router.get('/frequency', auth, requireRole(['admin', 'staff']), async (req, res,
   }
 });
 
-router.get('/stats', auth, requireRole(['admin', 'staff']), async (_req, res, next) => {
+router.get('/stats', auth, requireDynamicPermission('stats', 'read'), async (_req, res, next) => {
   try {
     res.json(await accessService.getStats());
   } catch (error) {
@@ -91,7 +91,7 @@ router.get('/stats', auth, requireRole(['admin', 'staff']), async (_req, res, ne
   }
 });
 
-router.get('/stats/recognition', auth, requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/stats/recognition', auth, requireDynamicPermission('stats', 'read'), async (req, res, next) => {
   try {
     const days = req.query.days ? Number(req.query.days) : 30;
     res.json(await accessService.getRecognitionStats(days));
@@ -100,7 +100,7 @@ router.get('/stats/recognition', auth, requireRole(['admin', 'staff']), async (r
   }
 });
 
-router.get('/stats/hourly', auth, requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/stats/hourly', auth, requireDynamicPermission('stats', 'read'), async (req, res, next) => {
   try {
     const date = req.query.date as string | undefined;
     res.json(await accessService.getHourlyStats(date));

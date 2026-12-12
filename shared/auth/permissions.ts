@@ -250,6 +250,9 @@ function getSharedRedis() {
 async function resolvePermissionsFromRedis(userId: string, role: string): Promise<EffectivePermissions | null> {
   const client = getSharedRedis();
   if (!client) return null;
+  if (client.status === 'wait') {
+    await client.connect();
+  }
   const [rawRole, rawUser] = await Promise.all([
     client.get(`rbac:role:${role}`),
     client.get(`rbac:user:${userId}`),
