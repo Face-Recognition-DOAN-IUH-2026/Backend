@@ -7,12 +7,14 @@ import { serializeBorrowRecord } from '../../services/serializers';
 import { ReturnService } from '../../services/ReturnService';
 import { CONDITION_CODES } from '../../constants/copy';
 import { findCopyByBarcode, sanitizeBarcode } from '../../utils/barcode';
+import { assertOperatorInsideLibrary } from '../../utils/operatorPresence';
 
 const router = Router();
 
 // POST /return (đã đóng alias /staff-return của Mobile)
 router.post('/return', requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
   try {
+    await assertOperatorInsideLibrary(req);
     const body = z.object({
       barcode: z.string().min(1),
       note: z.string().nullable().optional(),
@@ -48,6 +50,7 @@ router.post('/return', requireDynamicPermission('borrows', 'update'), async (req
 // POST /return/record/:record_id (đã đóng alias /staff-return/record/:record_id của Mobile)
 router.post('/return/record/:record_id', requireDynamicPermission('borrows', 'update'), async (req: AuthRequest, res, next) => {
   try {
+    await assertOperatorInsideLibrary(req);
     const body = z.object({
       note: z.string().nullable().optional(),
       condition: z.enum(CONDITION_CODES).optional(),

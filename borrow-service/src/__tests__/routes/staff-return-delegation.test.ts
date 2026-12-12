@@ -42,6 +42,23 @@ jest.mock('../../middlewares/auth', () => ({
   },
 }));
 
+jest.mock('../../clients/AccessServiceClient', () => ({
+  getPatronAccessStatus: jest.fn().mockResolvedValue({
+    inside: true,
+    lastEntryAt: new Date().toISOString(),
+    expiresAt: null,
+    source: 'access-service',
+    isExpired: false,
+  }),
+  getPatronRawAccessStatus: jest.fn().mockResolvedValue({
+    inside: true,
+    lastEntryAt: new Date().toISOString(),
+    expiresAt: null,
+    source: 'access-service',
+    isExpired: false,
+  }),
+}));
+
 jest.mock('../../repositories/BorrowRepository', () => ({
   BorrowRepository: jest.fn().mockImplementation(() => mockRepo),
 }));
