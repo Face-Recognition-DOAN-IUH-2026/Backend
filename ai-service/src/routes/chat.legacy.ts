@@ -116,8 +116,9 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     console.error('Legacy chat error:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     const isBothFailed =
-      errorMessage.includes('Both LLM providers failed') ||
-      errorMessage.includes('All LLM providers failed');
+      errorMessage.includes('request failed after') ||
+      errorMessage.includes('client error') ||
+      errorMessage.includes('No LLM provider available');
     const isRateLimit = errorMessage.includes('429') || errorMessage.includes('rate limit');
     const userMessage = isRateLimit
       ? 'He thong dang ban, vui long thu lai sau vai giay.'

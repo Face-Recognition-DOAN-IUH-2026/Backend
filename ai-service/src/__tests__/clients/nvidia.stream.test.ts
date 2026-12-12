@@ -10,7 +10,12 @@ jest.mock('../../config', () => ({
     borrowServiceUrl: 'http://borrow-service:8000',
     scheduleServiceUrl: 'http://schedule-service:3002',
     userServiceUrl: 'http://user-service:3001',
-    openRouter: { apiKey: 'or-key', model: 'openai/gpt-oss-20b:free', baseUrl: 'https://openrouter.ai/api/v1' },
+    llm: {
+      baseUrl: 'https://integrate.api.nvidia.com/v1',
+      apiKey: 'nvidia-key',
+      model: 'meta/llama-3.1-70b-instruct',
+    },
+    openRouter: { apiKey: '', model: '', baseUrl: 'https://openrouter.ai/api/v1' },
     nvidiaApiKey: 'nvidia-key',
     nvidiaModel: 'meta/llama-3.1-70b-instruct',
     nvidiaEmbedModel: 'nvidia/nv-embedqa-e5-v5',
@@ -34,8 +39,7 @@ jest.mock('axios', () => ({
 import { Readable } from 'stream';
 import { nvidiaClient } from '../../clients/nvidia';
 
-const NVIDIA_MODEL = 'meta/llama-3.1-70b-instruct';
-const OR_MODEL = 'openai/gpt-oss-20b:free';
+const MODEL = 'meta/llama-3.1-70b-instruct';
 
 const TOOLS = [
   {
@@ -48,7 +52,6 @@ const TOOLS = [
   },
 ];
 
-/** Build a Node Readable that emits one chunk per raw SSE frame (simulates real socket arrival). */
 function sseReadable(frames: string[]): Readable {
   return Readable.from(frames.map((f) => `data: ${f}\n\n`));
 }
@@ -70,9 +73,9 @@ function toolCallFrame(argsJson: string, finish: string | null = null): string {
   });
 }
 
-function toolsRejected(): never {
-  const err: any = new Error('Request failed with status code 400');
-  err.response = { status: 400, data: { error: { message: 'tools is not supported by this model' } } };
+function httpError(status: number, message: string): never {
+  const err: any = new Error(`Request failed with status code ${status}`);
+  err.response = { status, data: { error: { message } } };
   throw err;
 }
 
@@ -82,22 +85,20 @@ async function collect(gen: AsyncGenerator<any>): Promise<any[]> {
   return out;
 }
 
-describe('streamChatCompletion', () => {
+describe('LlmClient.streamChatCompletion', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    // `nvidiaClient` is a module-level singleton: reset its memoized degradation state
-    // so each test starts from "native tools not yet known to be unsupported".
     (nvidiaClient as any).toolsUnsupported = false;
   });
 
   it('yields text_delta per arriving frame, then a single done event with full content', async () => {
     mockPost.mockImplementation((_url: string, request: any) => {
-      if (request.stream && request.model === NVIDIA_MODEL) {
+      if (request.stream && request.model === MODEL) {
         return Promise.resolve({
           data: sseReadable([contentFrame('Thu '), contentFrame('vien '), contentFrame('mo cua.', 'stop')]),
         });
       }
-      throw new Error('unexpected request: ' + JSON.stringify({ model: request.model, stream: request.stream }));
+      throw new Error('unexpected request');
     });
 
     const events = await collect(
@@ -109,17 +110,13 @@ describe('streamChatCompletion', () => {
       'vien ',
       'mo cua.',
     ]);
-
     const done = events[events.length - 1];
-    expect(done.type).toBe('done');
-    expect(done.content).toBe('Thu vien mo cua.');
-    expect(done.toolCalls).toEqual([]);
-    expect(events.filter((e) => e.type === 'done')).toHaveLength(1);
+    expect(done).toEqual({ type: 'done', content: 'Thu vien mo cua.', toolCalls: [] });
   });
 
   it('stitches multi-frame native tool_calls arguments into a parsed object', async () => {
     mockPost.mockImplementation((_url: string, request: any) => {
-      if (request.stream && request.model === NVIDIA_MODEL) {
+      if (request.stream && request.model === MODEL) {
         return Promise.resolve({
           data: sseReadable([toolCallFrame(''), toolCallFrame('{"que'), toolCallFrame('ry":"react"}', 'tool_calls')]),
         });
@@ -132,19 +129,16 @@ describe('streamChatCompletion', () => {
     );
 
     const done = events[events.length - 1];
-    expect(done.type).toBe('done');
-    expect(done.toolCalls).toEqual([{ id: 'call_1', name: 'search_books', args: { query: 'react' } }]);
-    // native tool_calls must never be emitted as visible text
+    expect(done).toEqual({
+      type: 'done',
+      content: '',
+      toolCalls: [{ id: 'call_1', name: 'search_books', args: { query: 'react' } }],
+    });
     expect(events.some((e) => e.type === 'text_delta')).toBe(false);
   });
 
   it('sends tools + tool_choice + stream:true to the provider', async () => {
-    mockPost.mockImplementation((_url: string, request: any) => {
-      if (request.stream) {
-        return Promise.resolve({ data: sseReadable([contentFrame('ok', 'stop')]) });
-      }
-      throw new Error('unexpected non-stream request');
-    });
+    mockPost.mockResolvedValue({ data: sseReadable([contentFrame('ok', 'stop')]) });
 
     await collect(nvidiaClient.streamChatCompletion([{ role: 'user', content: 'hi' }], { tools: TOOLS as any }));
 
@@ -155,39 +149,34 @@ describe('streamChatCompletion', () => {
     expect(request.tool_choice).toBe('auto');
   });
 
-  it('fails over to the fallback provider when the primary rejects native tools', async () => {
+  it('degrades to a single non-streamed done event when provider rejects tools (400)', async () => {
     mockPost.mockImplementation((_url: string, request: any) => {
-      if (request.model === NVIDIA_MODEL) return Promise.reject(toolsRejected());
-      if (request.stream) return Promise.resolve({ data: sseReadable([contentFrame('tu OpenRouter', 'stop')]) });
-      throw new Error('unexpected non-stream request');
-    });
-
-    const events = await collect(
-      nvidiaClient.streamChatCompletion([{ role: 'user', content: 'hi' }], { tools: TOOLS as any }),
-    );
-
-    expect(events.some((e) => e.type === 'text_delta' && e.content === 'tu OpenRouter')).toBe(true);
-    expect(events[events.length - 1].type).toBe('done');
-  });
-
-  it('degrades to a single non-streamed done event when every provider rejects tools', async () => {
-    mockPost.mockImplementation((_url: string, request: any) => {
-      if (request.stream && request.tools) return Promise.reject(toolsRejected());
+      if (request.stream && request.tools) return Promise.reject(httpError(400, 'tools not supported'));
       if (!request.stream) {
         expect(request.tools).toBeUndefined();
-        return Promise.resolve({ data: { choices: [{ message: { role: 'assistant', content: 'cau tra loi buffered' } }] } });
+        return Promise.resolve({ data: { choices: [{ message: { role: 'assistant', content: 'buffered reply' } }] } });
       }
-      return Promise.resolve({ data: sseReadable([contentFrame('leak?', 'stop')]) });
+      throw new Error('unexpected stream retry');
     });
 
     const events = await collect(
       nvidiaClient.streamChatCompletion([{ role: 'user', content: 'hi' }], { tools: TOOLS as any }),
     );
 
-    // Degraded mode must not stream: a stream could contain raw tool-call JSON.
-    expect(events.filter((e) => e.type === 'text_delta')).toHaveLength(0);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toEqual({ type: 'done', content: 'cau tra loi buffered', toolCalls: [] });
+    expect(events).toEqual([{ type: 'done', content: 'buffered reply', toolCalls: [] }]);
+  });
+
+  it('falls back to non-stream completion when stream fails with 403 before first byte', async () => {
+    mockPost.mockImplementation((_url: string, request: any) => {
+      if (request.stream) return Promise.reject(httpError(403, 'forbidden on stream'));
+      return Promise.resolve({ data: { choices: [{ message: { role: 'assistant', content: 'non-stream ok' } }] } });
+    });
+
+    const events = await collect(
+      nvidiaClient.streamChatCompletion([{ role: 'user', content: 'hi' }], { tools: TOOLS as any }),
+    );
+
+    expect(events).toEqual([{ type: 'done', content: 'non-stream ok', toolCalls: [] }]);
   });
 
   it('memoizes tools-unsupported so later turns skip the doomed streaming attempt', async () => {
@@ -195,20 +184,14 @@ describe('streamChatCompletion', () => {
     mockPost.mockImplementation((_url: string, request: any) => {
       if (request.stream && request.tools) {
         streamAttemptsWithTools++;
-        return Promise.reject(toolsRejected());
+        return Promise.reject(httpError(400, 'tools not supported'));
       }
-      if (request.stream) return Promise.resolve({ data: sseReadable([contentFrame('x', 'stop')]) });
-      return Promise.resolve({ data: { choices: [{ message: { role: 'assistant', content: 'buffered' } }] } });
+      return Promise.resolve({ data: { choices: [{ message: { role: 'assistant', content: 'ok' } }] } });
     });
 
-    const opts = { tools: TOOLS as any };
-    await collect(nvidiaClient.streamChatCompletion([{ role: 'user', content: 'a' }], opts));
-    const attemptsAfterFirst = streamAttemptsWithTools;
+    await collect(nvidiaClient.streamChatCompletion([{ role: 'user', content: '1' }], { tools: TOOLS as any }));
+    await collect(nvidiaClient.streamChatCompletion([{ role: 'user', content: '2' }], { tools: TOOLS as any }));
 
-    await collect(nvidiaClient.streamChatCompletion([{ role: 'user', content: 'b' }], opts));
-
-    // Second turn must not retry a stream+tools request that is known to fail.
-    expect(attemptsAfterFirst).toBeGreaterThan(0);
-    expect(streamAttemptsWithTools).toBe(attemptsAfterFirst);
+    expect(streamAttemptsWithTools).toBe(1);
   });
 });
