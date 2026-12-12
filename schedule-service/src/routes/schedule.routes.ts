@@ -184,7 +184,11 @@ router.post('/assignments/:id/check-in', auth, asyncHandler(async (req, res) => 
 }));
 router.post('/assignments/:id/check-out', auth, asyncHandler(async (req, res) => {
   const { id } = idParam.parse(req.params);
-  res.json(await scheduleService.checkOut(req.user!.userId, id));
+  const { lat, lng } = latLngSchema.parse({
+    lat: req.body?.lat,
+    lng: req.body?.lng,
+  });
+  res.json(await scheduleService.checkOut(req.user!.userId, id, req.body?.method || 'web', lat, lng));
 }));
 
 router.post('/auto-schedule', requireDynamicPermission('schedules', 'create'), asyncHandler(async (req, res) => {

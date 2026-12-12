@@ -2,6 +2,19 @@
 
 // ─── Mocks (must be before imports) ─────────────────────────────────────────
 
+const mockGetStaffPresenceStatus = jest.fn().mockResolvedValue({
+  inside: true,
+  currentStatus: 'inside',
+  lastEntryAt: new Date().toISOString(),
+  lastExitAt: null,
+  isExpired: false,
+  reachable: true,
+});
+
+jest.mock('../clients/AccessServiceClient', () => ({
+  getStaffPresenceStatus: (...args: any[]) => mockGetStaffPresenceStatus(...args),
+}));
+
 const mockRepos: Record<string, any> = {};
 
 function createMockRepo() {
@@ -1198,5 +1211,101 @@ describe('ScheduleService', () => {
     });
   });
 
+  describe('face-recognition presence enforcement (checkIn & checkOut)', () => {
+    let localScheduleRepo: any;
+    let localShiftRepo: any;
+    let localAttendanceRepo: any;
+
+    beforeEach(() => {
+      localScheduleRepo = createMockRepo();
+      localShiftRepo = createMockRepo();
+      localAttendanceRepo = createMockRepo();
+
+      (AppDataSource.getRepository as jest.Mock).mockImplementation((entity: any) => {
+        const name = entity?.name || String(entity);
+        if (name === 'StaffSchedule') return localScheduleRepo;
+        if (name === 'StaffShift') return localShiftRepo;
+        if (name === 'StaffAttendance') return localAttendanceRepo;
+        if (!mockRepos[name]) mockRepos[name] = createMockRepo();
+        return mockRepos[name];
+      });
+
+      service = new ScheduleService();
+
+      mockGetStaffPresenceStatus.mockResolvedValue({
+        inside: true,
+        currentStatus: 'inside',
+        lastEntryAt: new Date().toISOString(),
+        lastExitAt: null,
+        isExpired: false,
+        reachable: true,
+      });
+    });
+
+    it('rejects checkIn with 403 when staff is outside the library', async () => {
+      mockGetStaffPresenceStatus.mockResolvedValueOnce({
+        inside: false,
+        currentStatus: 'outside',
+        lastEntryAt: null,
+        lastExitAt: null,
+        isExpired: false,
+        reachable: true,
+      });
+      localScheduleRepo.findOneBy.mockResolvedValue({
+        id: 'a-out', staffId: 'staff-1', shiftId: 'sh1', zoneId: 'z1', workDate: today(), status: 'scheduled',
+      });
+      localShiftRepo.findOneBy.mockResolvedValue({
+        id: 'sh1', startTime: '00:00:00', endTime: '23:59:00', isActive: true,
+      });
+      localAttendanceRepo.findOneBy.mockResolvedValue(null);
+
+      await expect(
+        service.checkIn('staff-1', 'a-out', 'mobile', 10.8220244, 106.6875689)
+      ).rejects.toThrow(/quét khuôn mặt tại cổng vào/);
+    });
+
+    it('rejects checkIn with 503 when access-service is unreachable (fail-closed)', async () => {
+      mockGetStaffPresenceStatus.mockResolvedValueOnce({
+        inside: false,
+        currentStatus: 'unknown',
+        lastEntryAt: null,
+        lastExitAt: null,
+        isExpired: false,
+        reachable: false,
+      });
+      localScheduleRepo.findOneBy.mockResolvedValue({
+        id: 'a-down', staffId: 'staff-1', shiftId: 'sh1', zoneId: 'z1', workDate: today(), status: 'scheduled',
+      });
+      localShiftRepo.findOneBy.mockResolvedValue({
+        id: 'sh1', startTime: '00:00:00', endTime: '23:59:00', isActive: true,
+      });
+      localAttendanceRepo.findOneBy.mockResolvedValue(null);
+
+      await expect(
+        service.checkIn('staff-1', 'a-down', 'mobile', 10.8220244, 106.6875689)
+      ).rejects.toThrow(/Chưa thể xác thực trạng thái ra\/vào/);
+    });
+
+    it('rejects checkOut with 403 when staff is outside the library', async () => {
+      mockGetStaffPresenceStatus.mockResolvedValueOnce({
+        inside: false,
+        currentStatus: 'outside',
+        lastEntryAt: null,
+        lastExitAt: null,
+        isExpired: false,
+        reachable: true,
+      });
+      localScheduleRepo.findOneBy.mockResolvedValue({
+        id: 'a-co-out', staffId: 'staff-1', shiftId: 'sh1', zoneId: 'z1', workDate: today(), status: 'in_progress',
+      });
+      localAttendanceRepo.findOneBy.mockResolvedValue({
+        id: 'att-1', scheduleId: 'a-co-out', staffId: 'staff-1', checkInAt: new Date(), checkOutAt: null,
+      });
+
+      await expect(
+        service.checkOut('staff-1', 'a-co-out', 'mobile', 10.8220244, 106.6875689)
+      ).rejects.toThrow(/check-out/);
+    });
+  });
 
 });

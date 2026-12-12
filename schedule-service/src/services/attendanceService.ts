@@ -8,9 +8,11 @@ import {
   StaffSchedule,
   StaffShift,
 } from '../entities';
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ServiceUnavailableError } from '../errors';
 import { publishEvent } from '../utils/eventPublisher';
+import { config } from '../config';
 import { UserServiceClient } from '../clients/UserServiceClient';
+import { getStaffPresenceStatus, StaffPresenceStatus } from '../clients/AccessServiceClient';
 import { localDate } from './scheduleDate';
 import { writeAuditLog } from './scheduleAudit';
 import { requireOwnedSchedule, requireShift } from './scheduleGuards';
@@ -19,6 +21,8 @@ import { GeofenceService, CheckInLocationVerification } from './geofenceService'
 type StaffClient = {
   listStaff(ids?: string[]): Promise<any[]>;
 };
+
+type PresenceChecker = (staffId: string) => Promise<StaffPresenceStatus>;
 
 type GeofenceVerifier = {
   verifyCheckInGeofence(
@@ -41,6 +45,7 @@ export class AttendanceService {
   private audit: Repository<ScheduleAuditLog>;
   private users: StaffClient;
   private geofenceSvc: GeofenceVerifier;
+  private presenceChecker: PresenceChecker;
 
   /** Khởi tạo dịch vụ chấm công với các repository, client nhân viên và dịch vụ định vị cần thiết. */
   constructor(
@@ -51,6 +56,7 @@ export class AttendanceService {
     audit: Repository<ScheduleAuditLog> = AppDataSource.getRepository(ScheduleAuditLog),
     users: StaffClient = new UserServiceClient(),
     geofenceSvc: GeofenceVerifier = new GeofenceService(),
+    presenceChecker: PresenceChecker = getStaffPresenceStatus,
   ) {
     this.attendance = attendance;
     this.schedules = schedules;
@@ -59,6 +65,45 @@ export class AttendanceService {
     this.audit = audit;
     this.users = users;
     this.geofenceSvc = geofenceSvc;
+    this.presenceChecker = presenceChecker;
+  }
+
+  /**
+   * Kiểm tra nhân viên/admin đã được ghi nhận ở trong thư viện (quét mặt qua cổng vào)
+   * trước khi cho phép check-in hoặc check-out bằng GPS.
+   * Áp dụng fail-closed (503) khi access-service không phản hồi.
+   */
+  private async assertStaffInsideLibrary(
+    staffId: string,
+    scheduleId: string,
+    action: 'check_in' | 'check_out',
+  ): Promise<boolean> {
+    if (!config.requirePresenceForAttendance) return false;
+
+    const presence = await this.presenceChecker(staffId);
+    if (!presence.reachable) {
+      await writeAuditLog(this.audit, `attendance.${action}_presence_unavailable`, 'staff_schedule', scheduleId, staffId, {
+        action,
+      });
+      throw new ServiceUnavailableError(
+        'Chưa thể xác thực trạng thái ra/vào thư viện. Vui lòng thử lại hoặc gửi yêu cầu chấm công thủ công.',
+      );
+    }
+
+    if (!presence.inside) {
+      await writeAuditLog(this.audit, `attendance.${action}_not_inside`, 'staff_schedule', scheduleId, staffId, {
+        currentStatus: presence.currentStatus,
+        isExpired: presence.isExpired,
+        lastEntryAt: presence.lastEntryAt,
+      });
+      throw new ForbiddenError(
+        action === 'check_in'
+          ? 'Bạn chưa được ghi nhận có mặt trong thư viện. Vui lòng quét khuôn mặt tại cổng vào trước khi check-in (hoặc gửi yêu cầu chấm công thủ công).'
+          : 'Bạn chưa được ghi nhận có mặt trong thư viện. Vui lòng quét khuôn mặt tại cổng hoặc liên hệ quản lý để check-out.',
+      );
+    }
+
+    return true;
   }
 
   /** Cho phép quản trị viên chỉnh sửa trực tiếp thời gian vào/ra hoặc trạng thái chấm công của lịch trực và ghi nhật ký kiểm toán. */
@@ -87,12 +132,19 @@ export class AttendanceService {
     return att;
   }
 
-  /** Ghi nhận giờ ra ca cho nhân viên, đánh dấu hoàn thành hoặc về sớm so với giờ kết thúc ca và cập nhật trạng thái lịch trực. */
-  async checkOut(staffId: string, id: string) {
+  /** Ghi nhận giờ ra ca cho nhân viên, yêu cầu đang có mặt trong thư viện và xác thực GPS geofence khi có toạ độ. */
+  async checkOut(staffId: string, id: string, method = 'web', lat?: number, lng?: number) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, id);
     const item = await this.attendance.findOneBy({ scheduleId: id });
     if (!item?.checkInAt) throw new ConflictError('Cannot check out before check in');
     if (item.checkOutAt) throw new ConflictError('Already checked out');
+
+    const presenceVerified = await this.assertStaffInsideLibrary(staffId, id, 'check_out');
+    const location =
+      lat !== undefined && lng !== undefined
+        ? await this.geofenceSvc.verifyCheckInGeofence(schedule, staffId, { lat, lng, method })
+        : null;
+
     const shift = await requireShift(this.shifts, schedule.shiftId);
     const now = new Date();
     const status = now < new Date(`${schedule.workDate}T${shift.endTime}`) ? 'left_early' : 'completed';
@@ -101,8 +153,29 @@ export class AttendanceService {
     await this.attendance.save(item);
     schedule.status = 'completed';
     await this.schedules.save(schedule);
-    await writeAuditLog(this.audit, 'attendance.checked_out', 'staff_attendance', item.id, staffId, { scheduleId: id, status });
-    return { schedule, attendance: item };
+    await writeAuditLog(this.audit, 'attendance.checked_out', 'staff_attendance', item.id, staffId, {
+      scheduleId: id,
+      status,
+      presenceVerified,
+      distanceMeters: location?.distanceMeters ?? null,
+    });
+    return {
+      schedule,
+      attendance: item,
+      presenceVerified,
+      ...(location
+        ? {
+            location: {
+              verified: location.verified,
+              method: location.method,
+              distanceMeters: location.distanceMeters,
+              radiusMeters: location.radiusMeters,
+              zoneId: location.zoneId,
+              reason: location.reason,
+            },
+          }
+        : {}),
+    };
   }
 
   /** Tự động chốt ca cho các lịch trực đang thực hiện nhưng đã quá giờ kết thúc ca mà nhân viên chưa check-out. */
@@ -168,7 +241,10 @@ export class AttendanceService {
     }
     const { shift, now } = await this.assertCheckInWindowOpen(schedule);
 
-    // Geofence là điều kiện quyết định duy nhất: vị trí thiết bị phải nằm trong tâm + bán kính cho phép.
+    // Bước 1: nhân viên/admin phải đã quét mặt vào cổng thư viện (inside).
+    const presenceVerified = await this.assertStaffInsideLibrary(staffId, id, 'check_in');
+
+    // Bước 2: vị trí thiết bị phải nằm trong tâm + bán kính geofence cho phép.
     const location = await this.geofenceSvc.verifyCheckInGeofence(schedule, staffId, { lat, lng, method });
 
     if (existing?.checkInAt) throw new ConflictError('Already checked in');
@@ -184,6 +260,7 @@ export class AttendanceService {
       scheduleId: id,
       status,
       method: item.method,
+      presenceVerified,
       locationVerified: location.verified,
       distanceMeters: location.distanceMeters,
       radiusMeters: location.radiusMeters,
@@ -191,6 +268,7 @@ export class AttendanceService {
     return {
       schedule,
       attendance: item,
+      presenceVerified,
       location: {
         verified: location.verified,
         method: location.method,
