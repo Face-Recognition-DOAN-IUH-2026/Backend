@@ -294,7 +294,7 @@ router.get('/books/template', async (req, res, next) => {
 });
 
 // GET /books/export
-router.get('/books/export', async (_req, res, next) => {
+router.get('/books/export', requireDynamicPermission('books', 'print'), async (_req, res, next) => {
   try {
     const repo = new BorrowRepository();
     const MAX_EXPORT = 10000;
