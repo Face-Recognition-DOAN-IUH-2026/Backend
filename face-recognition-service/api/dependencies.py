@@ -117,42 +117,16 @@ def require_role(required_role: str):
     return role_checker
 
 
-# Đồng bộ với DEFAULT_ROLE_CONFIGS trong Backend/shared/auth/permissions.ts
-DEFAULT_ROLE_CRUD: dict[str, dict[str, dict[str, bool]]] = {
-    "staff": {
-        "books": {"create": True, "read": True, "update": True, "delete": False, "approve": False, "print": True},
-        "patrons": {"create": True, "read": True, "update": True, "delete": False, "approve": True, "print": True},
-        "borrows": {"create": True, "read": True, "update": True, "delete": False, "approve": True, "print": True},
-        "schedules": {"create": False, "read": True, "update": False, "delete": False, "approve": False, "print": True},
-        "ai_tools": {"create": True, "read": True, "update": True, "delete": False, "approve": False, "print": False},
-        "settings": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
-        "stats": {"create": False, "read": True, "update": False, "delete": False, "approve": False, "print": True},
-    },
-    "patron": {
-        "books": {"create": False, "read": True, "update": False, "delete": False, "approve": False, "print": False},
-        "patrons": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
-        "borrows": {"create": True, "read": True, "update": False, "delete": False, "approve": False, "print": False},
-        "schedules": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
-        "ai_tools": {"create": True, "read": True, "update": False, "delete": False, "approve": False, "print": False},
-        "settings": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
-        "stats": {"create": False, "read": False, "update": False, "delete": False, "approve": False, "print": False},
-    },
-}
-
-
 def _resolve_dynamic_crud_allowed(
-    role: str,
     role_config: dict | None,
     user_override: dict | None,
     resource: str,
     action: str,
 ) -> bool:
-    """Tính quyền hiệu lực (base + grantedCrud - revokedCrud, revoked ưu tiên hơn)."""
-    base_crud = (
-        (role_config or {}).get("crud")
-        or DEFAULT_ROLE_CRUD.get(role)
-        or DEFAULT_ROLE_CRUD["patron"]
-    )
+    """Tính quyền hiệu lực từ Redis (base + grantedCrud - revokedCrud, revoked ưu tiên hơn)."""
+    base_crud = (role_config or {}).get("crud")
+    if not isinstance(base_crud, dict):
+        return False
     allowed = bool((base_crud.get(resource) or {}).get(action, False))
     if user_override and user_override.get("enabled"):
         if ((user_override.get("grantedCrud") or {}).get(resource) or {}).get(action) is True:
@@ -163,7 +137,7 @@ def _resolve_dynamic_crud_allowed(
 
 
 def require_dynamic_permission(resource: str, action: str):
-    """Kiểm tra quyền động từ Redis (đồng bộ với shared/auth/permissions.ts, fail-closed)."""
+    """Kiểm tra quyền động từ Redis (nguồn duy nhất do user-service seed, fail-closed)."""
 
     async def permission_checker(current_user: dict = Depends(get_current_user)) -> dict:
         role = (current_user.get("role") or "patron").lower()
@@ -190,7 +164,20 @@ def require_dynamic_permission(resource: str, action: str):
                 detail="Không thể xác minh quyền truy cập, vui lòng thử lại",
             )
 
-        if not _resolve_dynamic_crud_allowed(role, role_config, user_override, resource, action):
+        if not role_config:
+            logger.warning(
+                "[PermissionMiddleware] Missing rbac:role:%s in Redis, denying (fail-closed): user=%s req=%s:%s",
+                role,
+                user_id,
+                resource,
+                action,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Không thể xác minh quyền truy cập, vui lòng thử lại",
+            )
+
+        if not _resolve_dynamic_crud_allowed(role_config, user_override, resource, action):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Bạn không có quyền {action} trên tài nguyên {resource}",
