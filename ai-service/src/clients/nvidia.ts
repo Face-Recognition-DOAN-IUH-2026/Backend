@@ -869,6 +869,18 @@ class FallbackLLMClient implements LLMClient {
       return;
     }
 
+    // Fallback when streaming itself is rejected/blocked before first byte (e.g. OneAPI/proxy returns 403 on stream:true or tools)
+    if (lastError) {
+      try {
+        console.log(`[LLM] All stream attempts failed before first byte (${lastError.message}) — falling back to non-stream completion`);
+        yield await this.degradedDone(messages, options);
+        return;
+      } catch (fallbackErr: any) {
+        console.log(`[LLM] Non-stream fallback also failed: ${fallbackErr?.message || fallbackErr}`);
+        throw fallbackErr;
+      }
+    }
+
     throw lastError ?? new Error('No LLM provider available');
   }
 }
