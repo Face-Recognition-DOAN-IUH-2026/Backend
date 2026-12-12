@@ -381,6 +381,109 @@ router.get('/barcode/:barcode', requireRole(['admin', 'staff']), async (req, res
   }
 });
 
+// GET /slips — Danh sách tất cả phiếu mượn kèm tab đếm theo trạng thái & tìm kiếm
+router.get('/slips', requireRole(['admin', 'staff']), async (req, res, next) => {
+  try {
+    const query = z.object({
+      status: z.enum(['all', 'active', 'returned', 'overdue']).optional().default('all'),
+      search: z.string().optional(),
+      skip: z.coerce.number().int().min(0).optional().default(0),
+      limit: z.coerce.number().int().min(1).max(200).optional().default(20),
+    }).parse(req.query);
+
+    const repo = new BorrowRepository();
+    const rows = await repo.getAllSlipsWithStats();
+    const patronIds = Array.from(new Set(rows.map((r) => r.slip.patronId).filter(Boolean)));
+    const patronMap = patronIds.length > 0 ? await lookupPatronsByIds(patronIds) : new Map();
+
+    const searchQ = (query.search || '').trim().toLowerCase();
+    const enriched = rows.map((row) => {
+      const rawPatron = patronMap.get(row.slip.patronId) || null;
+      const patron = rawPatron
+        ? patronSummary(rawPatron)
+        : { id: row.slip.patronId, full_name: null, student_code: row.slip.patronId, email: null, card_number: null, current_status: null };
+      const slipCode = `SLIP-${row.slip.id.slice(0, 8).toUpperCase()}`;
+      return {
+        ...serializeBorrowSlip(row.slip),
+        slip_code: slipCode,
+        total_items: row.total_items,
+        unreturned_count: row.unreturned_count,
+        overdue_count: row.overdue_count,
+        effective_status: row.effective_status,
+        patron,
+      };
+    });
+
+    const searched = searchQ
+      ? enriched.filter((item) =>
+          item.id.toLowerCase().includes(searchQ)
+          || item.slip_code.toLowerCase().includes(searchQ)
+          || (item.patron.full_name || '').toLowerCase().includes(searchQ)
+          || (item.patron.student_code || '').toLowerCase().includes(searchQ)
+          || (item.patron.email || '').toLowerCase().includes(searchQ),
+        )
+      : enriched;
+
+    const counts = {
+      all: searched.length,
+      active: searched.filter((i) => i.effective_status === 'active').length,
+      returned: searched.filter((i) => i.effective_status === 'returned').length,
+      overdue: searched.filter((i) => i.effective_status === 'overdue').length,
+    };
+
+    const filtered = query.status === 'all'
+      ? searched
+      : searched.filter((i) => i.effective_status === query.status);
+
+    const items = filtered.slice(query.skip, query.skip + query.limit);
+    res.json({ items, total: filtered.length, counts });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /slips/:id — Chi tiết một phiếu mượn và danh sách sách mượn bên trong
+router.get('/slips/:id', requireRole(['admin', 'staff']), async (req, res, next) => {
+  try {
+    const slipId = z.string().uuid().parse(req.params.id);
+    const repo = new BorrowRepository();
+    const slip = await repo.getSlipById(slipId);
+    if (!slip) throw new HttpError(404, 'Không tìm thấy phiếu mượn');
+
+    const records = await repo.getRecordsBySlipId(slipId);
+    const patronMap = await lookupPatronsByIds([slip.patronId]);
+    const rawPatron = patronMap.get(slip.patronId) || null;
+    const patron = rawPatron
+      ? patronSummary(rawPatron)
+      : { id: slip.patronId, full_name: null, student_code: slip.patronId, email: null, card_number: null, current_status: null };
+
+    const now = Date.now();
+    const unreturnedCount = records.filter((r) => !r.returnAt && ['borrowed', 'overdue'].includes(r.status)).length;
+    const overdueCount = records.filter((r) => !r.returnAt && ['borrowed', 'overdue'].includes(r.status) && new Date(r.dueAt).getTime() < now).length;
+    const effectiveStatus: 'active' | 'returned' | 'overdue' =
+      slip.status === 'closed' || (records.length > 0 && unreturnedCount === 0)
+        ? 'returned'
+        : overdueCount > 0 || new Date(slip.dueAt).getTime() < now
+          ? 'overdue'
+          : 'active';
+
+    res.json({
+      slip: {
+        ...serializeBorrowSlip(slip),
+        slip_code: `SLIP-${slip.id.slice(0, 8).toUpperCase()}`,
+        total_items: records.length || slip.totalItems,
+        unreturned_count: unreturnedCount,
+        overdue_count: overdueCount,
+        effective_status: effectiveStatus,
+      },
+      patron,
+      records: records.map(serializeBorrowRecord),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /active-borrowers
 router.get(['/active-borrowers', '/staff/active-borrowers'], requireRole(['admin', 'staff']), async (_req, res, next) => {
   try {
