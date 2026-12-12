@@ -115,8 +115,7 @@ async function start() {
       console.log(`  Patron Chat:   /ai/patrons/chat (requireRole: patron)`);
       console.log(`  Staff Chat:    /ai/staff/chat (requireRole: admin, staff)`);
       console.log(`  Admin Chat:    /ai/admin/chat (requireRole: admin)`);
-      console.log(`  LLM (primary):    ${config.llm.model} @ ${config.llm.baseUrl}`);
-      if (config.openRouter.apiKey) console.log(`  LLM (fallback):   ${config.openRouter.model} @ OpenRouter`);
+      console.log(`  LLM:           ${config.llm.model} @ ${config.llm.baseUrl}`);
     });
 
     const shutdown = async () => {
