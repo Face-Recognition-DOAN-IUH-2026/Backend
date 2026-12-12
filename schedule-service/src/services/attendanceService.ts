@@ -140,6 +140,19 @@ export class AttendanceService {
     return { checkedOut };
   }
 
+  /** Kiểm tra đã đến khung giờ mở check-in (trước 45 phút so với giờ bắt đầu ca) và trả về ca trực + thời điểm hiện tại. */
+  private async assertCheckInWindowOpen(schedule: StaffSchedule): Promise<{ shift: StaffShift; now: Date }> {
+    const shift = await requireShift(this.shifts, schedule.shiftId);
+    const now = new Date();
+    const shiftStart = new Date(`${schedule.workDate}T${shift.startTime}`);
+    const checkinWindowMs = 45 * 60 * 1000;
+    const checkinOpen = new Date(shiftStart.getTime() - checkinWindowMs);
+    if (now < checkinOpen) {
+      throw new ConflictError(`Chưa đến giờ check-in (shift starts at ${shift.startTime}, check-in opens 45 min before)`);
+    }
+    return { shift, now };
+  }
+
   /** Thực hiện điểm danh vào ca trong khung giờ mở cửa (trước 45 phút), xác thực vị trí GPS qua geofence và cập nhật trạng thái đúng giờ hoặc đi trễ. */
   async checkIn(staffId: string, id: string, method = 'web', lat?: number, lng?: number) {
     const schedule = await requireOwnedSchedule(this.schedules, staffId, id);
@@ -153,14 +166,7 @@ export class AttendanceService {
     if (existing?.status === 'pending_manual') {
       throw new ConflictError('A manual check-in request is already pending for this assignment');
     }
-    const shift = await requireShift(this.shifts, schedule.shiftId);
-    const now = new Date();
-    const shiftStart = new Date(`${schedule.workDate}T${shift.startTime}`);
-    const checkinWindowMs = 45 * 60 * 1000;
-    const checkinOpen = new Date(shiftStart.getTime() - checkinWindowMs);
-    if (now < checkinOpen) {
-      throw new ConflictError(`Chưa đến giờ check-in (shift starts at ${shift.startTime}, check-in opens 45 min before)`);
-    }
+    const { shift, now } = await this.assertCheckInWindowOpen(schedule);
 
     // Geofence là điều kiện quyết định duy nhất: vị trí thiết bị phải nằm trong tâm + bán kính cho phép.
     const location = await this.geofenceSvc.verifyCheckInGeofence(schedule, staffId, { lat, lng, method });
@@ -213,6 +219,8 @@ export class AttendanceService {
     if (existing?.checkInAt) {
       throw new ConflictError('Already checked in');
     }
+
+    await this.assertCheckInWindowOpen(schedule);
 
     const item = existing ?? this.attendance.create({ scheduleId: assignmentId, staffId, status: 'pending_manual', method: 'manual' });
     item.status = 'pending_manual';

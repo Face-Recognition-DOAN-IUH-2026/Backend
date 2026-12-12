@@ -852,8 +852,14 @@ describe('ScheduleService', () => {
       const scheduleRepo = createMockRepo();
       const attendanceRepo = createMockRepo();
 
+      const today = new Date();
+      const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      const shiftRepo = createMockRepo();
+      shiftRepo.findOneBy.mockResolvedValue({
+        id: 'sh1', name: 'Ca sáng', startTime: '00:00:00', endTime: '23:59:00', isActive: true,
+      });
       scheduleRepo.findOneBy.mockResolvedValue({
-        id: 'a1', staffId: 'staff-1', shiftId: 'sh1', zoneId: 'z1', workDate: futureDate(1), status: 'scheduled',
+        id: 'a1', staffId: 'staff-1', shiftId: 'sh1', zoneId: 'z1', workDate: todayDate, status: 'scheduled',
       });
       attendanceRepo.findOneBy.mockResolvedValue(null);
 
@@ -861,6 +867,7 @@ describe('ScheduleService', () => {
         const name = entity?.name || String(entity);
         if (name === 'StaffSchedule') return scheduleRepo;
         if (name === 'StaffAttendance') return attendanceRepo;
+        if (name === 'StaffShift') return shiftRepo;
         if (!mockRepos[name]) mockRepos[name] = createMockRepo();
         return mockRepos[name];
       });
