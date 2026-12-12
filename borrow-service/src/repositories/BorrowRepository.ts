@@ -733,6 +733,16 @@ export class BorrowRepository {
     return this.slipRepo.getSlipsByPatron(patronId, limit);
   }
 
+  /** Lấy thông tin một phiếu mượn theo mã UUID. */
+  getSlipById(slipId: string) {
+    return this.slipRepo.getSlipById(slipId);
+  }
+
+  /** Lấy toàn bộ phiếu mượn kèm thống kê số sách chưa trả / quá hạn. */
+  getAllSlipsWithStats() {
+    return this.slipRepo.getAllSlipsWithStats();
+  }
+
   // ==== Cross-entity: borrow record / slip creation ====
 
   /** Tạo bản ghi mượn sách mới với hạn trả theo cấu hình hệ thống và đặt lại trạng thái hàng đợi đã thông báo của đầu sách. */

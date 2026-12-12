@@ -45,4 +45,54 @@ export class BorrowSlipRepository {
   getSlipsByPatron(patronId: string, limit = 100) {
     return this.slips.find({ where: { patronId }, order: { createdAt: 'DESC' }, take: limit });
   }
+
+  /** Lấy thông tin một phiếu mượn theo mã UUID. */
+  getSlipById(slipId: string) {
+    return this.slips.findOne({ where: { id: slipId } });
+  }
+
+  /** Lấy tất cả phiếu mượn kèm số sách chưa trả / quá hạn để tính trạng thái hiệu lực. */
+  async getAllSlipsWithStats() {
+    const slips = await this.slips.find({ order: { createdAt: 'DESC' } });
+    if (slips.length === 0) return [];
+
+    const rows = await this.records
+      .createQueryBuilder('r')
+      .select('r.slip_id', 'slipId')
+      .addSelect('COUNT(r.id)', 'totalRecords')
+      .addSelect("COUNT(r.id) FILTER (WHERE r.return_at IS NULL AND r.status IN ('borrowed', 'overdue'))", 'unreturnedCount')
+      .addSelect("COUNT(r.id) FILTER (WHERE r.return_at IS NULL AND r.status IN ('borrowed', 'overdue') AND r.due_at < NOW())", 'overdueCount')
+      .where('r.slip_id IS NOT NULL')
+      .groupBy('r.slip_id')
+      .getRawMany<{ slipId: string; totalRecords: string; unreturnedCount: string; overdueCount: string }>();
+
+    const statsMap = new Map(
+      rows.map((row) => [
+        row.slipId,
+        {
+          totalRecords: Number(row.totalRecords) || 0,
+          unreturnedCount: Number(row.unreturnedCount) || 0,
+          overdueCount: Number(row.overdueCount) || 0,
+        },
+      ]),
+    );
+
+    const now = Date.now();
+    return slips.map((slip) => {
+      const stat = statsMap.get(slip.id) ?? { totalRecords: 0, unreturnedCount: 0, overdueCount: 0 };
+      let effectiveStatus: 'active' | 'returned' | 'overdue' = 'active';
+      if (slip.status === 'closed' || (stat.totalRecords > 0 && stat.unreturnedCount === 0)) {
+        effectiveStatus = 'returned';
+      } else if (stat.overdueCount > 0 || (slip.dueAt && new Date(slip.dueAt).getTime() < now)) {
+        effectiveStatus = 'overdue';
+      }
+      return {
+        slip,
+        total_items: stat.totalRecords || slip.totalItems,
+        unreturned_count: stat.unreturnedCount,
+        overdue_count: stat.overdueCount,
+        effective_status: effectiveStatus,
+      };
+    });
+  }
 }
