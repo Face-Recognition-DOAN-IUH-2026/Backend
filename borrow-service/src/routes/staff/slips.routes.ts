@@ -16,6 +16,7 @@ import { SlipService } from '../../services/SlipService';
 import { assessCopyBorrowability, markCopyAsBorrowed } from '../../constants/copy';
 import { patronSummary } from '../../utils/patron';
 import { findCopyByBarcode } from '../../utils/barcode';
+import { assertOperatorInsideLibrary } from '../../utils/operatorPresence';
 
 const router = Router();
 
@@ -55,6 +56,7 @@ router.post('/slip/lookup', requireDynamicPermission('borrows', 'read'), async (
 // POST /slip/confirm
 router.post('/slip/confirm', requireDynamicPermission('borrows', 'create'), async (req: AuthRequest, res, next) => {
   try {
+    await assertOperatorInsideLibrary(req);
     const body = z.object({
       patron_id: z.string().min(1),
       items: z.array(z.object({
@@ -169,6 +171,7 @@ router.post('/slip/confirm', requireDynamicPermission('borrows', 'create'), asyn
 // POST /slip/create
 router.post('/slip/create', requireDynamicPermission('borrows', 'create'), async (req: AuthRequest, res, next) => {
   try {
+    await assertOperatorInsideLibrary(req);
     const body = z.object({
       patron_id: z.string().min(1),
       items: z.array(z.object({
