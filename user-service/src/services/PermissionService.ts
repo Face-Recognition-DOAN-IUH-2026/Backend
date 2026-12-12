@@ -409,6 +409,67 @@ export class PermissionService {
   }
 
   /**
+   * Seed DEFAULT_ROLE_CONFIGS into PostgreSQL & Redis on startup (without overwriting admin edits).
+   * Redis becomes the single runtime source of truth for both Node and Python services.
+   */
+  async seedDefaultRoleConfigs(): Promise<{ seeded: string[]; warmed: string[] }> {
+    const seeded: string[] = [];
+    const warmed: string[] = [];
+    const hasDb = await this.ensureTables();
+    const ds = hasDb ? this.getDataSource() : null;
+    const canUseRedis = this.isRedisUsable();
+
+    for (const [role, defaultConfig] of Object.entries(DEFAULT_ROLE_CONFIGS)) {
+      let effectiveConfig: RolePermissionConfig = defaultConfig;
+      if (hasDb && ds) {
+        try {
+          const insertRes = await ds.query(
+            `INSERT INTO rbac_role_configs (role, config, is_custom)
+             VALUES ($1, $2::jsonb, FALSE)
+             ON CONFLICT (role) DO NOTHING
+             RETURNING role`,
+            [role, JSON.stringify(defaultConfig)]
+          );
+          if (Array.isArray(insertRes) && insertRes.length > 0) {
+            seeded.push(role);
+          }
+          const rows = await ds.query(
+            'SELECT config FROM rbac_role_configs WHERE role = $1 LIMIT 1',
+            [role]
+          );
+          if (Array.isArray(rows) && rows[0]?.config) {
+            effectiveConfig = rows[0].config as RolePermissionConfig;
+          }
+        } catch (err: any) {
+          console.warn(`[PermissionService] Failed to seed DB role ${role}:`, err?.message || err);
+        }
+      }
+
+      if (canUseRedis) {
+        try {
+          const setRes = await redis.set(
+            `${REDIS_ROLE_KEY_PREFIX}${role}`,
+            JSON.stringify(effectiveConfig),
+            'NX'
+          );
+          if (setRes === 'OK') {
+            warmed.push(role);
+          }
+        } catch (err: any) {
+          console.warn(`[PermissionService] Failed to warm Redis role ${role}:`, err?.message || err);
+        }
+      }
+    }
+
+    if (seeded.length > 0 || warmed.length > 0) {
+      console.log(
+        `[PermissionService] Seeded/warmed default roles (dbSeeded=[${seeded.join(', ')}], redisWarmed=[${warmed.join(', ')}])`
+      );
+    }
+    return { seeded, warmed };
+  }
+
+  /**
    * Computes effective permissions for a user given their ID and base role
    */
   async getEffectivePermissions(userId: string, role: string): Promise<EffectivePermissions> {

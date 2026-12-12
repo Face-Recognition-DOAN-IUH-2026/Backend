@@ -35,6 +35,11 @@ async function start() {
     const { startAmqpSubscriber } = require('./subscribers/AmqpSubscriber');
     startAmqpSubscriber().catch((e: any) => console.error('[AMQP] Subscriber error:', e.message));
 
+    const { permissionService } = require('./services/PermissionService');
+    permissionService.seedDefaultRoleConfigs().catch((e: any) =>
+      console.warn('[PermissionService] Startup RBAC seed skipped:', e?.message || e)
+    );
+
     const { userService, redis } = require('./services');
     const syncTimer = setTimeout(() => {
       userService.syncMissingFaceStatuses().catch((e: any) =>
