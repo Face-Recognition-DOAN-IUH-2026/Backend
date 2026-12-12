@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { auth, requireDynamicPermission } from '../middlewares/auth';
+import { AuthRequest, auth, requireDynamicPermission } from '../middlewares/auth';
 import { HttpError } from '../../../shared/error-handler';
 import { BorrowRepository } from '../repositories/BorrowRepository';
-import { getPatronRawAccessStatus } from '../clients/AccessServiceClient';
+import { getPatronAccessStatus, getPatronRawAccessStatus } from '../clients/AccessServiceClient';
+import { config } from '../config';
 import { lookupPatronByStudentCode, lookupPatronsByIds } from '../clients/UserServiceClient';
 import { serializeBorrowRecord } from '../services/serializers';
 import { patronSummary } from '../utils/patron';
@@ -16,6 +17,28 @@ router.use(auth);
 router.use(slipsRouter);
 router.use(returnRouter);
 router.use(statsRouter);
+
+// GET /my-presence (và alias /staff/my-presence) — kiểm tra sớm trạng thái ở trong thư viện của chính Staff/Admin
+router.get(['/my-presence', '/staff/my-presence'], auth, async (req: AuthRequest, res, next) => {
+  try {
+    const operatorId = req.user?.id;
+    if (!operatorId) throw new HttpError(401, 'Không xác định được người dùng.');
+    const status = await getPatronAccessStatus(operatorId);
+    res.json({
+      inside: status.inside,
+      is_expired: status.isExpired,
+      last_entry_at: status.lastEntryAt,
+      max_entry_hours: config.maxEntryHours,
+      message: status.inside
+        ? 'Bạn đã xác nhận có mặt trong thư viện.'
+        : status.isExpired
+          ? `Phiên vào thư viện của bạn đã hết hạn (${config.maxEntryHours}h). Vui lòng quét khuôn mặt lại tại cổng vào.`
+          : 'Bạn phải có mặt trong thư viện (quét khuôn mặt tại cổng vào) mới có thể thực hiện mượn/trả sách.',
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // GET /active-borrowers
 router.get(['/active-borrowers', '/staff/active-borrowers'], requireDynamicPermission('borrows', 'read'), async (_req, res, next) => {
