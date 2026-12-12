@@ -184,8 +184,8 @@ export class ScheduleService {
   }
 
   /** Ghi nhận giờ ra ca cho nhân viên và cập nhật trạng thái hoàn thành hoặc về sớm. */
-  async checkOut(staffId: string, id: string) {
-    return this.attendanceSvc.checkOut(staffId, id);
+  async checkOut(staffId: string, id: string, method = 'web', lat?: number, lng?: number) {
+    return this.attendanceSvc.checkOut(staffId, id, method, lat, lng);
   }
 
   /** Tự động chốt ca cho các lịch trực đang thực hiện nhưng đã quá giờ kết thúc ca. */
