@@ -30,6 +30,26 @@ function recordOverdueDays(record: any): number {
   return Math.max(0, Math.ceil((new Date(record.returnAt).getTime() - new Date(record.dueAt).getTime()) / (1000 * 60 * 60 * 24)));
 }
 
+export interface ReturnContextOptions {
+  isProxyReturn?: boolean;
+  proxyReturnerInfo?: string | null;
+  patronOutside?: boolean;
+}
+
+/** Chuẩn hóa ghi chú trả sách, tự động gắn nhãn [TRẢ HỘ] hoặc [TRẢ NGOÀI CỔNG] khi cần. */
+function formatReturnNote(note?: string | null, opts?: ReturnContextOptions): string | null | undefined {
+  const cleanNote = (note || '').trim();
+  const proxyInfo = (opts?.proxyReturnerInfo || '').trim();
+  if (opts?.isProxyReturn) {
+    const prefix = proxyInfo ? `[TRẢ HỘ: ${proxyInfo}]` : '[TRẢ HỘ]';
+    return cleanNote ? `${prefix} ${cleanNote}` : prefix;
+  }
+  if (opts?.patronOutside) {
+    return cleanNote ? `[TRẢ NGOÀI CỔNG] ${cleanNote}` : '[TRẢ NGOÀI CỔNG]';
+  }
+  return note;
+}
+
 export class ReturnService {
   private repo: BorrowRepository;
 
@@ -54,7 +74,15 @@ export class ReturnService {
   }
 
   /** Thủ thư nhận trả một cuốn sách theo mã vạch bản sao, cập nhật tình trạng bản sao, phát sự kiện và khóa thẻ nếu quá hạn nặng. */
-  async returnByBarcode(barcode: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
+  async returnByBarcode(
+    barcode: string,
+    userId?: string | null,
+    userEmail?: string | null,
+    note?: string | null,
+    condition?: string | null,
+    payment?: PaymentFinalization,
+    opts?: ReturnContextOptions,
+  ) {
     const returnCondition = normalizeCondition(condition);
 
     const copy = await findCopyByBarcode(this.repo, barcode);
@@ -63,8 +91,9 @@ export class ReturnService {
     const record = await this.repo.getActiveBorrowByCopy(copy.id);
     if (!record) throw new HttpError(404, 'Khong co ban ghi muon dang hoat dong cho ban sao nay');
 
+    const finalNote = formatReturnNote(note, opts);
     record.returnCondition = returnCondition;
-    await this.repo.returnBook(record, userId, userEmail, 'staff_web', note, payment);
+    await this.repo.returnBook(record, userId, userEmail, 'staff_web', finalNote, payment);
     await this.repo.applyReturnToCopy(copy, returnCondition, record, userId || null);
 
     publishEvent('book.returned', {
@@ -75,6 +104,14 @@ export class ReturnService {
       fineAmount: record.fineAmount || 0,
       damageFee: record.damageFee || 0,
       total: recordTotal(record),
+      ...(opts?.isProxyReturn || opts?.patronOutside
+        ? {
+            isProxyReturn: Boolean(opts?.isProxyReturn),
+            proxyReturnerInfo: opts?.proxyReturnerInfo?.trim() || null,
+            patronOutside: Boolean(opts?.patronOutside),
+            note: finalNote || null,
+          }
+        : {}),
     });
     publishFineIncurred(record);
     await this.maybeSuspendCard(record);
@@ -235,15 +272,24 @@ export class ReturnService {
   }
 
   /** Thủ thư nhận trả sách trực tiếp theo ID phiếu mượn, cập nhật trạng thái bản sao, tính phạt và phát sự kiện liên quan. */
-  async returnById(recordId: string, userId?: string | null, userEmail?: string | null, note?: string | null, condition?: string | null, payment?: PaymentFinalization) {
+  async returnById(
+    recordId: string,
+    userId?: string | null,
+    userEmail?: string | null,
+    note?: string | null,
+    condition?: string | null,
+    payment?: PaymentFinalization,
+    opts?: ReturnContextOptions,
+  ) {
     const returnCondition = normalizeCondition(condition);
     const record = await this.repo.getBorrowRecordById(recordId);
     if (!record) throw new HttpError(404, 'Khong tim thay phieu muon');
     if (record.status !== 'borrowed' || record.returnAt) throw new HttpError(409, 'Phieu muon nay da duoc tra hoac khong con hieu luc');
 
+    const finalNote = formatReturnNote(note, opts);
     const copy = record.copyId ? await this.repo.getCopyById(record.copyId) : null;
     record.returnCondition = returnCondition;
-    await this.repo.returnBook(record, userId, userEmail, 'staff_web', note, payment);
+    await this.repo.returnBook(record, userId, userEmail, 'staff_web', finalNote, payment);
     if (copy) await this.repo.applyReturnToCopy(copy, returnCondition, record, userId || null);
 
     publishEvent('book.returned', {
@@ -254,6 +300,14 @@ export class ReturnService {
       fineAmount: record.fineAmount || 0,
       damageFee: record.damageFee || 0,
       total: recordTotal(record),
+      ...(opts?.isProxyReturn || opts?.patronOutside
+        ? {
+            isProxyReturn: Boolean(opts?.isProxyReturn),
+            proxyReturnerInfo: opts?.proxyReturnerInfo?.trim() || null,
+            patronOutside: Boolean(opts?.patronOutside),
+            note: finalNote || null,
+          }
+        : {}),
     });
     publishFineIncurred(record);
     await this.maybeSuspendCard(record);

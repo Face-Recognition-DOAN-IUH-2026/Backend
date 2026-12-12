@@ -309,11 +309,26 @@ router.post('/return', requireDynamicPermission('borrows', 'update'), async (req
       condition: z.enum(CONDITION_CODES).optional(),
       is_paid_immediately: z.boolean().optional(),
       payment_method: z.enum(['cash', 'qr_code']).optional(),
+      is_proxy_return: z.boolean().optional(),
+      proxy_returner_info: z.string().max(200).nullable().optional(),
+      patron_outside: z.boolean().optional(),
     }).parse(req.body);
-    const record = await new ReturnService().returnByBarcode(body.barcode, req.user?.id, req.user?.email, body.note, body.condition, {
-      isPaidImmediately: body.is_paid_immediately,
-      paymentMethod: body.payment_method,
-    });
+    const record = await new ReturnService().returnByBarcode(
+      body.barcode,
+      req.user?.id,
+      req.user?.email,
+      body.note,
+      body.condition,
+      {
+        isPaidImmediately: body.is_paid_immediately,
+        paymentMethod: body.payment_method,
+      },
+      {
+        isProxyReturn: body.is_proxy_return,
+        proxyReturnerInfo: body.proxy_returner_info,
+        patronOutside: body.patron_outside,
+      },
+    );
     res.json({ status: 'success', message: 'Trả sách thành công', record });
   } catch (error) {
     next(error);
@@ -356,11 +371,26 @@ router.post('/return/record/:record_id', requireDynamicPermission('borrows', 'up
       condition: z.enum(CONDITION_CODES).optional(),
       is_paid_immediately: z.boolean().optional(),
       payment_method: z.enum(['cash', 'qr_code']).optional(),
+      is_proxy_return: z.boolean().optional(),
+      proxy_returner_info: z.string().max(200).nullable().optional(),
+      patron_outside: z.boolean().optional(),
     }).parse(req.body);
-    const record = await new ReturnService().returnById(req.params.record_id, req.user?.id, req.user?.email, body.note, body.condition, {
-      isPaidImmediately: body.is_paid_immediately,
-      paymentMethod: body.payment_method,
-    });
+    const record = await new ReturnService().returnById(
+      req.params.record_id,
+      req.user?.id,
+      req.user?.email,
+      body.note,
+      body.condition,
+      {
+        isPaidImmediately: body.is_paid_immediately,
+        paymentMethod: body.payment_method,
+      },
+      {
+        isProxyReturn: body.is_proxy_return,
+        proxyReturnerInfo: body.proxy_returner_info,
+        patronOutside: body.patron_outside,
+      },
+    );
     res.json({ status: 'success', message: 'Trả sách thành công', record });
   } catch (error) {
     next(error);
