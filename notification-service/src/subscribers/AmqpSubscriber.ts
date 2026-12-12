@@ -44,15 +44,23 @@ export async function startAmqpSubscriber(): Promise<void> {
           }
           
           else if (eventType === 'book.returned') {
-            const { patronId, title } = payload;
+            const { patronId, title, isProxyReturn, proxyReturnerInfo, patronOutside } = payload;
             if (!patronId || !title) return;
 
-            const body = `Bạn đã hoàn thành trả cuốn sách "${title}". Cảm ơn bạn!`;
+            let notifTitle = 'Trả sách thành công';
+            let body = `Bạn đã hoàn thành trả cuốn sách "${title}". Cảm ơn bạn!`;
+            if (isProxyReturn) {
+              notifTitle = 'Sách đã được trả hộ';
+              body = `Cuốn sách "${title}" đã được ghi nhận trả hộ${proxyReturnerInfo ? ` bởi ${proxyReturnerInfo}` : ''}. Vui lòng liên hệ thư viện nếu bạn không nhờ người trả thay.`;
+            } else if (patronOutside) {
+              notifTitle = 'Trả sách thành công (chưa quét cổng)';
+              body = `Cuốn sách "${title}" đã được thủ thư ghi nhận trả khi hệ thống chưa thấy bạn quét cổng vào thư viện.`;
+            }
 
             const notification = await notificationService.create({
               userId: patronId,
               type: 'return',
-              title: 'Trả sách thành công',
+              title: notifTitle,
               body,
               data: payload,
             });
