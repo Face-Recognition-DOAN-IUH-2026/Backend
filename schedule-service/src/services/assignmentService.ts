@@ -8,13 +8,22 @@ import {
   StaffScheduleTemplate,
   StaffShift,
 } from '../entities';
-import { BadRequestError, ConflictError, NotFoundError } from '../errors';
+import { ConflictError, NotFoundError } from '../errors';
 import { UserServiceClient } from '../clients/UserServiceClient';
 import { publishEvent } from '../utils/eventPublisher';
 import { toUtcDateStr } from '../../../shared/utils/date';
 import { localDate } from './scheduleDate';
 import { writeAuditLog } from './scheduleAudit';
-import { ensureScheduleTargets, requireShift, requireOwnedSchedule } from './scheduleGuards';
+import { ensureScheduleTargets, requireOwnedSchedule } from './scheduleGuards';
+import {
+  advisoryLockKey,
+  ensureFutureDate,
+  ensureNoDuplicateAssignment,
+  ensureNoOverstaffing,
+  ensureNoShiftTimeOverlap,
+  ensureNoZoneConflictOnSameDay,
+} from './assignment/conflictRules';
+import { runAutoSchedule } from './assignment/autoScheduler';
 
 type StaffClient = {
   listStaff(ids?: string[]): Promise<any[]>;
@@ -118,14 +127,7 @@ export class AssignmentService {
 
   /** Tạo khóa số nguyên cho pg_advisory_xact_lock từ mã ca, khu vực và ngày làm việc để tránh xung đột đồng thời. */
   private advisoryLockKey(shiftId: string, zoneId: string, workDate: string): number {
-    let hash = 0;
-    const str = `${shiftId}::${zoneId}::${workDate}`;
-    for (let i = 0; i < str.length; i++) {
-      const char = str.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash |= 0;
-    }
-    return Math.abs(hash);
+    return advisoryLockKey(shiftId, zoneId, workDate);
   }
 
   /** Tạo mới một lịch phân công sau khi kiểm tra trùng lịch, ngày hợp lệ, xung đột khu vực, chồng giờ ca và giới hạn nhân sự. */
@@ -477,182 +479,19 @@ export class AssignmentService {
 
   /** Đề xuất phân công tự động theo hai bước: ưu tiên áp dụng mẫu lịch trước, sau đó lấp đầy các ca thiếu người theo khối lượng công việc tăng dần. */
   async autoSchedule(actorId: string, from: string, to: string) {
-    const activeShifts = await this.shifts.findBy({ isActive: true });
-    const activeZones = await this.zones.findBy({ isActive: true });
-    const allStaff = await this.users.listStaff();
-    const staff = allStaff.filter((s: any) => s.role === 'admin' || s.role === 'staff');
-    const existingAssignments = await this.schedules.find({
-      where: { workDate: Between(from, to), status: Not(In(['cancelled'])) },
-    });
-
-    // Templates with validFrom/validTo date range filtering
-    const allTemplates = await this.templates.findBy({ isActive: true });
-
-    const proposed: Array<{ staffId: string; shiftId: string; zoneId: string; workDate: string; note: string }> = [];
-    const skipped: string[] = [];
-    const today = localDate(new Date());
-    const todayDate = new Date(`${today}T00:00:00`);
-    const fromDate = new Date(`${from}T00:00:00`);
-    if (fromDate < todayDate) fromDate.setTime(todayDate.getTime());
-    const cursor = fromDate;
-    const end = new Date(`${to}T00:00:00`);
-    const actualFrom = localDate(cursor);
-
-    const staffWorkload = new Map<string, number>();
-    for (const s of staff) {
-      const count = existingAssignments.filter((a) => a.staffId === s.id).length;
-      staffWorkload.set(s.id, count);
-    }
-
-    // Build Maps for O(1) lookups (replaces .find() in inner loops)
-    const staffMap = new Map(staff.map(s => [s.id, s]));
-    const shiftMap = new Map(activeShifts.map(s => [s.id, s]));
-    const zoneMap = new Map(activeZones.map(z => [z.id, z]));
-
-    // Build Set of existing assignment composite keys for O(1) conflict check
-    const existingKeys = new Set(
-      existingAssignments.map(a => `${a.staffId}:${a.workDate}:${a.shiftId}:${a.zoneId}`)
+    return runAutoSchedule(
+      {
+        schedules: this.schedules,
+        shifts: this.shifts,
+        zones: this.zones,
+        templates: this.templates,
+        audit: this.audit,
+        listStaff: (ids) => this.users.listStaff(ids),
+      },
+      actorId,
+      from,
+      to,
     );
-
-    // Helper: check time overlap between two shifts
-    const shiftsOverlap = (shiftA: typeof activeShifts[0], shiftB: typeof activeShifts[0]) =>
-      shiftA.startTime < shiftB.endTime && shiftA.endTime > shiftB.startTime;
-
-    // Helper: get all assignments for a staff on a given day (existing + proposed) using Maps
-    const staffDayMap = new Map<string, Array<typeof existingAssignments[0] | typeof proposed[0]>>();
-    for (const a of existingAssignments) {
-      const key = `${a.staffId}:${a.workDate}`;
-      const list = staffDayMap.get(key) || [];
-      list.push(a);
-      staffDayMap.set(key, list);
-    }
-    // proposed items are added dynamically below
-
-    const getStaffDayAssignments = (staffId: string, workDate: string) => {
-      const key = `${staffId}:${workDate}`;
-      const existing = staffDayMap.get(key) || [];
-      const newProposed = proposed.filter(p => p.staffId === staffId && p.workDate === workDate);
-      return [...existing, ...newProposed];
-    };
-
-    const understaffed: Array<{ shiftId: string; zoneId: string; workDate: string; needed: number; shiftName?: string; zoneName?: string }> = [];
-
-    while (cursor <= end) {
-      const workDate = localDate(cursor);
-      if (workDate < today) { cursor.setDate(cursor.getDate() + 1); continue; }
-
-      const dayOfWeek = cursor.getDay();
-
-      // ── PASS 1: Apply templates (hard assignments) ──────────────────────────
-      // Templates that are valid on this specific date and day-of-week
-      const validDayTemplates = allTemplates.filter((t) => {
-        if (t.dayOfWeek !== dayOfWeek) return false;
-        if (t.validFrom && workDate < t.validFrom) return false;
-        if (t.validTo && workDate > t.validTo) return false;
-        return true;
-      });
-
-      for (const t of validDayTemplates) {
-        // Skip if staff member is not found in active staff list
-        if (!staffMap.has(t.staffId)) continue;
-        // Skip if shift or zone no longer active
-        if (!shiftMap.has(t.shiftId)) continue;
-        if (!zoneMap.has(t.zoneId)) continue;
-        // Skip if already assigned (existing or already proposed) — O(1) Set lookup
-        const tKey = `${t.staffId}:${workDate}:${t.shiftId}:${t.zoneId}`;
-        if (existingKeys.has(tKey)) {
-          skipped.push(`template_exists:${t.staffId}:${workDate}`);
-          continue;
-        }
-        if (proposed.some((p) => p.staffId === t.staffId && p.workDate === workDate && p.shiftId === t.shiftId && p.zoneId === t.zoneId)) {
-          continue;
-        }
-        // Skip if zone conflict (already on a different zone that day)
-        const dayAssignments = getStaffDayAssignments(t.staffId, workDate);
-        const hasZoneConflict = dayAssignments.some((a) => a.zoneId !== t.zoneId);
-        if (hasZoneConflict) { skipped.push(`template_zone_conflict:${t.staffId}:${workDate}`); continue; }
-        // Skip if shift time overlap
-        const templateShift = shiftMap.get(t.shiftId)!;
-        const hasTimeOverlap = dayAssignments.some((a) => {
-          if (a.shiftId === t.shiftId) return false;
-          const existingShift = shiftMap.get(a.shiftId);
-          return existingShift ? shiftsOverlap(templateShift, existingShift) : false;
-        });
-        if (hasTimeOverlap) { skipped.push(`template_time_overlap:${t.staffId}:${workDate}`); continue; }
-
-        proposed.push({ staffId: t.staffId, shiftId: t.shiftId, zoneId: t.zoneId, workDate, note: `Auto-scheduled (template: ${t.name})` });
-        staffWorkload.set(t.staffId, (staffWorkload.get(t.staffId) || 0) + 1);
-      }
-
-      // ── PASS 2: Fill remaining gaps with scoring algorithm ──────────────────
-
-      for (const shift of activeShifts) {
-        for (const zone of activeZones) {
-          const existing = existingAssignments.filter((a) => a.workDate === workDate && a.shiftId === shift.id && a.zoneId === zone.id);
-          const alreadyProposed = proposed.filter((p) => p.workDate === workDate && p.shiftId === shift.id && p.zoneId === zone.id);
-          const currentTotal = existing.length + alreadyProposed.length;
-          const neededByMin = Math.max(0, (shift.minStaff || 1) - currentTotal);
-          const neededByMax = shift.maxStaff ? Math.max(0, shift.maxStaff - currentTotal) : Infinity;
-          const needed = Math.min(neededByMin, neededByMax);
-          if (needed <= 0) continue;
-
-          // Sort per shift/zone by workload ascending
-          const sortedStaff = [...staff].sort((a, b) => {
-            const aLoad = staffWorkload.get(a.id) || 0;
-            const bLoad = staffWorkload.get(b.id) || 0;
-            return aLoad - bLoad;
-          });
-
-          let assigned = 0;
-          for (const s of sortedStaff) {
-            if (assigned >= needed) break;
-            // Skip if already assigned via template in this pass
-            if (proposed.some((p) => p.staffId === s.id && p.workDate === workDate && p.shiftId === shift.id && p.zoneId === zone.id)) continue;
-            if (existing.some((e) => e.staffId === s.id)) continue;
-
-            const sameDayAssignments = getStaffDayAssignments(s.id, workDate);
-
-            let hasZoneConflict = false;
-            for (const a of sameDayAssignments) {
-              if (a.zoneId !== zone.id) { hasZoneConflict = true; break; }
-            }
-            if (hasZoneConflict) { skipped.push(`zone_conflict:${s.id}:${workDate}`); continue; }
-
-            const shiftDef = shiftMap.get(shift.id)!;
-            let hasTimeOverlap = false;
-            for (const a of sameDayAssignments) {
-              if (a.shiftId !== shift.id) {
-                const existingShiftDef = shiftMap.get(a.shiftId);
-                if (existingShiftDef && shiftsOverlap(shiftDef, existingShiftDef)) {
-                  hasTimeOverlap = true;
-                  break;
-                }
-              }
-            }
-            if (hasTimeOverlap) { skipped.push(`time_overlap:${s.id}:${workDate}`); continue; }
-
-            proposed.push({ staffId: s.id, shiftId: shift.id, zoneId: zone.id, workDate, note: 'Auto-scheduled' });
-            staffWorkload.set(s.id, (staffWorkload.get(s.id) || 0) + 1);
-            assigned++;
-          }
-
-          // Track understaffed zones
-          if (assigned < needed) {
-            understaffed.push({
-              shiftId: shift.id,
-              zoneId: zone.id,
-              workDate,
-              needed: needed - assigned,
-              shiftName: (shift as any).name,
-              zoneName: (zone as any).name,
-            });
-          }
-        }
-      }
-      cursor.setDate(cursor.getDate() + 1);
-    }
-    await writeAuditLog(this.audit, 'auto_schedule.generated', 'staff_schedule', null, actorId, { from, to, proposed: proposed.length, skipped: skipped.length });
-    return { proposed, skipped: skipped.length, total: proposed.length, actualFrom, actualTo: to, understaffed };
   }
 
   /** Lọc danh sách lịch phân công chỉ giữ lại các bản ghi có ca trực và khu vực vẫn đang hoạt động. */
@@ -671,100 +510,27 @@ export class AssignmentService {
 
   /** Kiểm tra nhân viên đã được phân công vào cùng ca, khu vực và ngày hay chưa; ném ConflictError hoặc trả cảnh báo nếu force. */
   private async ensureNoDuplicateAssignment(staffId: string, shiftId: string, zoneId: string, workDate: string, exceptId?: string, force?: boolean) {
-    const where: any = {
-      staffId,
-      shiftId,
-      zoneId,
-      workDate,
-      status: Not(In(['cancelled', 'completed'])),
-    };
-    if (exceptId) where.id = Not(exceptId);
-    const existing = await this.schedules.findOne({ where });
-    if (existing) {
-      if (force) return 'Staff is already assigned to this shift and zone';
-      throw new ConflictError('Staff is already assigned to this shift and zone');
-    }
-    return undefined;
+    return ensureNoDuplicateAssignment(this.schedules, staffId, shiftId, zoneId, workDate, exceptId, force);
   }
 
   /** Kiểm tra ngày làm việc phải từ hôm qua trở về sau, ném BadRequestError nếu nằm xa hơn trong quá khứ. */
   private async ensureFutureDate(workDate: string) {
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const minDate = localDate(yesterday);
-    if (workDate < minDate) {
-      throw new BadRequestError('Work date must be today or in the future');
-    }
+    return ensureFutureDate(workDate);
   }
 
   /** Kiểm tra nhân viên không bị phân công ở hai khu vực khác nhau trong cùng một ngày; ném lỗi hoặc cảnh báo nếu force. */
   private async ensureNoZoneConflictOnSameDay(staffId: string, zoneId: string, workDate: string, exceptId?: string, force?: boolean) {
-    const where: any = {
-      staffId,
-      workDate,
-      status: Not(In(['cancelled'])),
-    };
-    if (exceptId) where.id = Not(exceptId);
-    const existing = await this.schedules.findOne({ where });
-    if (existing && existing.zoneId !== zoneId) {
-      if (force) return 'Staff is already assigned to a different zone on this day';
-      throw new ConflictError('Staff is already assigned to a different zone on this day');
-    }
-    return undefined;
+    return ensureNoZoneConflictOnSameDay(this.schedules, staffId, zoneId, workDate, exceptId, force);
   }
 
   /** Kiểm tra khung giờ ca mới không bị chồng chéo với các ca khác của cùng nhân viên trong ngày. */
   private async ensureNoShiftTimeOverlap(staffId: string, shiftId: string, workDate: string, exceptId?: string, force?: boolean) {
-    const newShift = await requireShift(this.shifts, shiftId);
-    const newStart = newShift.startTime.slice(0, 5);
-    const newEnd = newShift.endTime.slice(0, 5);
-
-    const where: any = {
-      staffId,
-      workDate,
-      status: Not(In(['cancelled'])),
-    };
-    if (exceptId) where.id = Not(exceptId);
-
-    const existingAssignments = await this.schedules.find({ where });
-
-    const shiftIds = [...new Set(existingAssignments.map(a => a.shiftId))];
-    if (shiftIds.length === 0) return undefined;
-
-    const existingShifts = await this.shifts.find({
-      where: { id: In(shiftIds), isActive: true }
-    });
-    const shiftMap = new Map(existingShifts.map(s => [s.id, s]));
-
-    for (const assignment of existingAssignments) {
-      if (assignment.shiftId === shiftId) continue;
-      const existingShift = shiftMap.get(assignment.shiftId);
-      if (!existingShift) continue;
-      const existStart = existingShift.startTime.slice(0, 5);
-      const existEnd = existingShift.endTime.slice(0, 5);
-      if (newStart < existEnd && newEnd > existStart) {
-        const msg = `New shift time (${newStart}-${newEnd}) overlaps with existing shift "${existingShift.name}" (${existStart}-${existEnd}) on ${workDate}`;
-        if (force) return msg;
-        throw new ConflictError(msg);
-      }
-    }
-    return undefined;
+    return ensureNoShiftTimeOverlap(this.schedules, this.shifts, staffId, shiftId, workDate, exceptId, force);
   }
 
   /** Kiểm tra số lượng nhân viên hiện tại trong ca và khu vực chưa vượt quá giới hạn maxStaff. */
   private async ensureNoOverstaffing(shiftId: string, zoneId: string, workDate: string, force?: boolean, manager?: import('typeorm').EntityManager) {
-    const shift = await requireShift(this.shifts, shiftId);
-    if (!shift.maxStaff) return undefined;
-    const repo = manager ? manager.getRepository(StaffSchedule) : this.schedules;
-    const count = await repo.count({
-      where: { shiftId, zoneId, workDate, status: Not(In(['cancelled', 'completed'])) },
-    });
-    if (count >= shift.maxStaff) {
-      const msg = `Shift is already at maximum capacity (${shift.maxStaff} staff)`;
-      if (force) return msg;
-      throw new ConflictError(msg);
-    }
-    return undefined;
+    return ensureNoOverstaffing(this.schedules, this.shifts, shiftId, zoneId, workDate, force, manager);
   }
 
   /** Bổ sung thông tin chi tiết ca trực, khu vực, trạng thái chấm công và hồ sơ nhân viên cho danh sách lịch phân công. */

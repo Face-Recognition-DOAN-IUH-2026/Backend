@@ -1,12 +1,9 @@
-import { Between, In, IsNull, LessThan, MoreThanOrEqual } from 'typeorm';
+import { Between, In } from 'typeorm';
 import { randomUUID } from 'crypto';
-import * as jwt from 'jsonwebtoken';
 import { AppDataSource } from '../data-source';
 import { AccessLog } from '../entities/AccessLog';
 import { KioskDevice } from '../entities/KioskDevice';
-import { KioskApprovalRequest } from '../entities/KioskApprovalRequest';
 import { PatronAccessState } from '../entities/PatronAccessState';
-import { AccessRecognitionDaily } from '../entities/AccessRecognitionDaily';
 import {
   AccessRealtimeEvent,
   AccessRealtimeEventSchema,
@@ -20,12 +17,11 @@ import { UserServiceClient } from '../clients/UserServiceClient';
 import { realtimeHub } from '../realtime/RealtimeHub';
 import { getAccessCounters, incrementAccessCounter } from '../redis';
 import { HttpError } from '../../../shared/error-handler';
-import { config } from '../config';
-import { toUtcDateStr } from '../../../shared/utils/date';
+import * as kioskOps from './access/kiosk';
+import * as statsOps from './access/stats';
 
 const logRepo = () => AppDataSource.getRepository(AccessLog);
 const stateRepo = () => AppDataSource.getRepository(PatronAccessState);
-const dailyRepo = () => AppDataSource.getRepository(AccessRecognitionDaily);
 const users = new UserServiceClient();
 
 /** Chuyển đổi giá trị thời gian (Date hoặc chuỗi) sang chuỗi ISO-8601; mặc định lấy thời điểm hiện tại nếu rỗng. */
@@ -259,36 +255,7 @@ export class AccessService {
 
   /** Thống kê tần suất lượt vào/ra theo từng ngày trong khoảng thời gian chỉ định, mặc định 7 ngày gần nhất. */
   async getFrequency(options?: { days?: number; dateFrom?: string; dateTo?: string }) {
-    const days = options?.days ?? 7;
-    let since: Date;
-    let until: Date;
-    if (options?.dateFrom) {
-      since = new Date(options.dateFrom);
-      since.setHours(0, 0, 0, 0);
-      until = options?.dateTo ? new Date(options.dateTo) : new Date();
-      until.setHours(23, 59, 59, 999);
-    } else {
-      since = new Date();
-      since.setDate(since.getDate() - Math.max(1, Math.min(days, 31)));
-      until = new Date();
-    }
-    const rows = await logRepo()
-      .createQueryBuilder('log')
-      .select(`DATE_TRUNC('day', log.accessTime)`, 'date')
-      .addSelect('log.accessType', 'access_type')
-      .addSelect('COUNT(*)', 'count')
-      .where('log.accessTime >= :since', { since })
-      .andWhere('log.accessTime <= :until', { until })
-      .andWhere('log.cameraId IN (:...cameraIds)', { cameraIds: ACTIVE_CAMERA_IDS })
-      .groupBy('date')
-      .addGroupBy('log.accessType')
-      .orderBy('date', 'ASC')
-      .getRawMany();
-    return rows.map((row) => ({
-      date: row.date,
-      access_type: row.access_type,
-      count: Number(row.count),
-    }));
+    return statsOps.getFrequency(options);
   }
 
   /** Tổng hợp số liệu trong ngày: số người đang ở trong thư viện, tổng lượt vào/ra và số lượt spoof/no_match từ Redis. */
@@ -367,15 +334,12 @@ export class AccessService {
 
   /** Tìm thiết bị Kiosk đang hoạt động theo mã thiết bị. */
   async findKioskDevice(deviceId: string): Promise<KioskDevice | null> {
-    const repo = AppDataSource.getRepository(KioskDevice);
-    return repo.findOne({ where: { id: deviceId, isActive: true } });
+    return kioskOps.findKioskDevice(deviceId);
   }
 
   /** Kiểm tra địa chỉ IP có thuộc một thiết bị Kiosk đang hoạt động hay không. */
   async verifyKioskIp(ip: string): Promise<boolean> {
-    const repo = AppDataSource.getRepository(KioskDevice);
-    const device = await repo.findOne({ where: { ipAddress: ip, isActive: true } });
-    return !!device;
+    return kioskOps.verifyKioskIp(ip);
   }
 
   /** Ghi nhận độc giả tương tác tại Kiosk và chuyển trạng thái sang 'pending' chờ xác thực, bỏ qua nếu đã ở trong hoặc đang chờ. */
@@ -420,21 +384,6 @@ export class AccessService {
     return { cleaned: expired.length };
   }
 
-  /** Sinh mã sự kiện ngắn duy nhất (1 chữ cái + 3 chữ số) cho yêu cầu phê duyệt tại Kiosk. */
-  private async generateEventCode(): Promise<string> {
-    const repo = AppDataSource.getRepository(KioskApprovalRequest);
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-      const code = letters[Math.floor(Math.random() * 26)] + String(Math.floor(Math.random() * 900) + 100);
-      const existing = await repo.findOne({ where: { eventCode: code } });
-      if (!existing) return code;
-    }
-    const latest = await repo.find({ order: { createdAt: 'DESC' }, take: 1 });
-    const lastCode = latest.length > 0 ? latest[0].eventCode : 'A000';
-    const num = parseInt(lastCode.substring(1), 10) + 1;
-    return lastCode[0] + String(num).padStart(3, '0');
-  }
-
   /** Tạo yêu cầu phê duyệt thủ công tại Kiosk khi nhận diện khuôn mặt thất bại, kèm JWT deviceAuthToken có hiệu lực 5 phút. */
   async createApprovalRequest(input: {
     kioskDeviceId: string;
@@ -443,115 +392,27 @@ export class AccessService {
     failImageUrl?: string | null;
     isbns?: string | null;
   }) {
-    const repo = AppDataSource.getRepository(KioskApprovalRequest);
-    const eventCode = await this.generateEventCode();
-    const deviceAuthToken = jwt.sign(
-      {
-        sub: eventCode,
-        event_code: eventCode,
-        patron_id: input.patronId,
-        student_code: input.patronStudentCode,
-        isbns: input.isbns || null,
-        fail_image_url: input.failImageUrl || null,
-      },
-      config.serviceJwtSecret,
-      { expiresIn: 300 }
-    );
-    const expiresAt = new Date(Date.now() + 300000);
-    const entity = repo.create({
-      eventCode,
-      kioskDeviceId: input.kioskDeviceId,
-      patronId: input.patronId || null,
-      patronStudentCode: input.patronStudentCode || null,
-      failImageUrl: input.failImageUrl || null,
-      isbns: input.isbns || null,
-      deviceAuthToken,
-      status: 'pending',
-      expiresAt,
-    });
-    const saved = await repo.save(entity);
-    return {
-      id: saved.id,
-      event_code: saved.eventCode,
-      device_auth_token: saved.deviceAuthToken,
-      status: saved.status,
-      expires_at: saved.expiresAt.toISOString(),
-    };
+    return kioskOps.createApprovalRequest(input);
   }
 
   /** Lấy danh sách các yêu cầu phê duyệt Kiosk đang chờ xử lý và chưa hết hạn để hiển thị cho thủ thư. */
   async getPendingApprovalRequests() {
-    const repo = AppDataSource.getRepository(KioskApprovalRequest);
-    const rows = await repo.find({
-      where: { status: 'pending', expiresAt: MoreThanOrEqual(new Date()) },
-      order: { createdAt: 'DESC' },
-    });
-    return rows.map(r => ({
-      id: r.id,
-      event_code: r.eventCode,
-      kiosk_device_id: r.kioskDeviceId,
-      patron_id: r.patronId,
-      patron_student_code: r.patronStudentCode,
-      fail_image_url: r.failImageUrl,
-      isbns: r.isbns,
-      status: r.status,
-      created_at: r.createdAt.toISOString(),
-      expires_at: r.expiresAt.toISOString(),
-    }));
+    return kioskOps.getPendingApprovalRequests();
   }
 
   /** Tra cứu chi tiết trạng thái của một yêu cầu phê duyệt Kiosk theo mã sự kiện. */
   async getApprovalRequest(eventCode: string) {
-    const repo = AppDataSource.getRepository(KioskApprovalRequest);
-    const record = await repo.findOne({ where: { eventCode } });
-    if (!record) throw new HttpError(404, 'Approval request not found');
-    return {
-      id: record.id,
-      event_code: record.eventCode,
-      kiosk_device_id: record.kioskDeviceId,
-      patron_id: record.patronId,
-      patron_student_code: record.patronStudentCode,
-      fail_image_url: record.failImageUrl,
-      isbns: record.isbns,
-      status: record.status,
-      created_at: record.createdAt.toISOString(),
-      expires_at: record.expiresAt.toISOString(),
-      approved_by: record.approvedBy,
-      approved_at: record.approvedAt?.toISOString() || null,
-      reject_reason: record.rejectReason,
-    };
+    return kioskOps.getApprovalRequest(eventCode);
   }
 
   /** Thủ thư phê duyệt yêu cầu Kiosk đang chờ và còn hạn, chuyển trạng thái sang 'approved'. */
   async approveRequest(eventCode: string, approvedBy: string) {
-    const repo = AppDataSource.getRepository(KioskApprovalRequest);
-    const record = await repo.findOne({ where: { eventCode } });
-    if (!record) throw new HttpError(404, 'Approval request not found');
-    if (record.status !== 'pending') throw new HttpError(400, `Request is already ${record.status}`);
-    if (record.expiresAt < new Date()) throw new HttpError(400, 'Approval request has expired');
-
-    record.status = 'approved';
-    record.approvedBy = approvedBy;
-    record.approvedAt = new Date();
-    await repo.save(record);
-
-    return { status: 'approved', event_code: record.eventCode };
+    return kioskOps.approveRequest(eventCode, approvedBy);
   }
 
   /** Thủ thư từ chối yêu cầu Kiosk đang chờ và còn hạn, lưu kèm lý do từ chối nếu có. */
   async rejectRequest(eventCode: string, approvedBy: string, reason?: string) {
-    const repo = AppDataSource.getRepository(KioskApprovalRequest);
-    const record = await repo.findOne({ where: { eventCode } });
-    if (!record) throw new HttpError(404, 'Approval request not found');
-    if (record.status !== 'pending') throw new HttpError(400, `Request is already ${record.status}`);
-    if (record.expiresAt < new Date()) throw new HttpError(400, 'Approval request has expired');
-
-    record.status = 'rejected';
-    record.approvedBy = approvedBy;
-    record.rejectReason = reason || null;
-    await repo.save(record);
-
-    return { status: 'rejected', event_code: record.eventCode };
+    return kioskOps.rejectRequest(eventCode, approvedBy, reason);
   }
 
   /** Tạo mới hoặc cập nhật trạng thái hiện diện vào/ra của độc giả trong DB và phát sự kiện lên RabbitMQ. */
@@ -583,270 +444,18 @@ export class AccessService {
   }
 
   /** Tổng hợp dữ liệu nhận diện (granted, spoof, no_match, độ tin cậy trung bình) theo từng camera cho một ngày và lưu vào bảng tổng hợp ngày. */
-  async rollupRecognition(dateStr: string): Promise<{
-    date: string;
-    cameras: Array<{
-      camera_id: string;
-      granted: number;
-      spoof: number;
-      no_match: number;
-      other: number;
-      avg_confidence: number | null;
-    }>;
-  }> {
-    const targetDate = dateStr.trim();
-    const startOfDay = new Date(`${targetDate}T00:00:00.000Z`);
-    const endOfDay = new Date(`${targetDate}T23:59:59.999Z`);
-
-    const rawRows: Array<{
-      camera_id: string;
-      granted: string | number;
-      spoof: string | number;
-      no_match: string | number;
-      other: string | number;
-      avg_confidence: string | number | null;
-    }> = await logRepo()
-      .createQueryBuilder('log')
-      .select('log.camera_id', 'camera_id')
-      .addSelect(`SUM(CASE WHEN log.status IN ('granted', 'success') THEN 1 ELSE 0 END)`, 'granted')
-      .addSelect(`SUM(CASE WHEN log.status = 'spoof' THEN 1 ELSE 0 END)`, 'spoof')
-      .addSelect(`SUM(CASE WHEN log.status IN ('no_match', 'unknown') THEN 1 ELSE 0 END)`, 'no_match')
-      .addSelect(`SUM(CASE WHEN log.status NOT IN ('granted', 'success', 'spoof', 'no_match', 'unknown') THEN 1 ELSE 0 END)`, 'other')
-      .addSelect(`AVG(CASE WHEN log.confidence IS NOT NULL THEN log.confidence ELSE NULL END)`, 'avg_confidence')
-      .where('log.access_time >= :startOfDay', { startOfDay })
-      .andWhere('log.access_time <= :endOfDay', { endOfDay })
-      .andWhere('log.camera_id IN (:...cameraIds)', { cameraIds: ACTIVE_CAMERA_IDS })
-      .groupBy('log.camera_id')
-      .getRawMany();
-
-    const cameraResults: Array<{
-      camera_id: string;
-      granted: number;
-      spoof: number;
-      no_match: number;
-      other: number;
-      avg_confidence: number | null;
-    }> = [];
-
-    for (const row of rawRows) {
-      const granted = Number(row.granted) || 0;
-      const spoof = Number(row.spoof) || 0;
-      const noMatch = Number(row.no_match) || 0;
-      const other = Number(row.other) || 0;
-      const avgConfidence = row.avg_confidence !== null && row.avg_confidence !== undefined ? Number(row.avg_confidence) : null;
-
-      cameraResults.push({
-        camera_id: row.camera_id,
-        granted,
-        spoof,
-        no_match: noMatch,
-        other,
-        avg_confidence: avgConfidence,
-      });
-
-      await dailyRepo()
-        .createQueryBuilder()
-        .insert()
-        .into(AccessRecognitionDaily)
-        .values({
-          statDate: targetDate,
-          cameraId: row.camera_id,
-          granted,
-          spoof,
-          noMatch,
-          other,
-          avgConfidence,
-          updatedAt: new Date(),
-        })
-        .orUpdate(['granted', 'spoof', 'no_match', 'other', 'avg_confidence', 'updated_at'], ['stat_date', 'camera_id'])
-        .execute();
-    }
-
-    return {
-      date: targetDate,
-      cameras: cameraResults,
-    };
+  async rollupRecognition(dateStr: string) {
+    return statsOps.rollupRecognition(dateStr);
   }
 
   /** Thống kê số lượt vào, ra và tổng lượt hợp lệ theo từng giờ (0–23h) trong ngày được chọn. */
-  async getHourlyStats(dateStr?: string): Promise<Array<{ hour: number; entries: number; exits: number; total: number }>> {
-    let targetDate = dateStr?.trim();
-    if (!targetDate) {
-      targetDate = toUtcDateStr();
-    }
-
-    const startOfDay = new Date(`${targetDate}T00:00:00.000Z`);
-    const endOfDay = new Date(`${targetDate}T23:59:59.999Z`);
-
-    const rows: Array<{ hour: number | string; access_type: string; count: number | string }> = await logRepo()
-      .createQueryBuilder('log')
-      .select(`EXTRACT(HOUR FROM log.access_time)`, 'hour')
-      .addSelect('log.access_type', 'access_type')
-      .addSelect('COUNT(*)', 'count')
-      .where('log.access_time >= :startOfDay', { startOfDay })
-      .andWhere('log.access_time <= :endOfDay', { endOfDay })
-      .andWhere('log.camera_id IN (:...cameraIds)', { cameraIds: ACTIVE_CAMERA_IDS })
-      .andWhere(`log.status IN ('granted', 'success')`)
-      .groupBy('hour')
-      .addGroupBy('log.access_type')
-      .getRawMany();
-
-    const buckets = Array.from({ length: 24 }, (_, hour) => ({
-      hour,
-      entries: 0,
-      exits: 0,
-      total: 0,
-    }));
-
-    for (const r of rows) {
-      const h = Number(r.hour);
-      const count = Number(r.count) || 0;
-      if (h >= 0 && h < 24) {
-        if (r.access_type === 'entry') {
-          buckets[h].entries += count;
-        } else if (r.access_type === 'exit') {
-          buckets[h].exits += count;
-        }
-        buckets[h].total += count;
-      }
-    }
-
-    return buckets;
+  async getHourlyStats(dateStr?: string) {
+    return statsOps.getHourlyStats(dateStr);
   }
 
   /** Lấy chuỗi thống kê độ chính xác nhận diện khuôn mặt theo từng ngày, kết hợp dữ liệu tổng hợp quá khứ và log trực tiếp hôm nay. */
-  async getRecognitionStats(days = 30): Promise<Array<{
-    date: string;
-    granted: number;
-    spoof: number;
-    no_match: number;
-    other: number;
-    avg_confidence: number | null;
-    accuracy: number;
-  }>> {
-    const clampedDays = Math.min(Math.max(Number(days) || 30, 1), 90);
-    const now = new Date();
-    const todayStr = toUtcDateStr(now);
-
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - (clampedDays - 1));
-    const startDateStr = toUtcDateStr(startDate);
-
-    // Fetch rolled-up records for past days
-    let pastEntities: AccessRecognitionDaily[] = [];
-    try {
-      pastEntities = await dailyRepo().find();
-    } catch {
-      pastEntities = [];
-    }
-
-    const rolledMap = new Map<string, { granted: number; spoof: number; no_match: number; other: number; confSum: number; confCount: number }>();
-    for (const row of pastEntities) {
-      const rawDate = row.statDate as unknown;
-      const dStr = rawDate instanceof Date ? toUtcDateStr(rawDate) : String(rawDate || '').slice(0, 10);
-      if (dStr >= todayStr) continue;
-
-      const existing = rolledMap.get(dStr) || { granted: 0, spoof: 0, no_match: 0, other: 0, confSum: 0, confCount: 0 };
-      existing.granted += Number(row.granted) || 0;
-      existing.spoof += Number(row.spoof) || 0;
-      existing.no_match += Number(row.noMatch) || 0;
-      existing.other += Number(row.other) || 0;
-      if (row.avgConfidence != null) {
-        existing.confSum += Number(row.avgConfidence);
-        existing.confCount += 1;
-      }
-      rolledMap.set(dStr, existing);
-    }
-
-    // Today live logs calculation
-    const startOfToday = new Date(`${todayStr}T00:00:00.000Z`);
-    const endOfToday = new Date(`${todayStr}T23:59:59.999Z`);
-
-    let todayLive = {
-      granted: 0,
-      spoof: 0,
-      no_match: 0,
-      other: 0,
-      avg_confidence: null as number | null,
-    };
-
-    try {
-      const todayLogRaw = await logRepo()
-        .createQueryBuilder('log')
-        .select(`SUM(CASE WHEN log.status IN ('granted', 'success') THEN 1 ELSE 0 END)`, 'granted')
-        .addSelect(`SUM(CASE WHEN log.status = 'spoof' THEN 1 ELSE 0 END)`, 'spoof')
-        .addSelect(`SUM(CASE WHEN log.status IN ('no_match', 'unknown') THEN 1 ELSE 0 END)`, 'no_match')
-        .addSelect(`SUM(CASE WHEN log.status NOT IN ('granted', 'success', 'spoof', 'no_match', 'unknown') THEN 1 ELSE 0 END)`, 'other')
-        .addSelect(`AVG(CASE WHEN log.confidence IS NOT NULL THEN log.confidence ELSE NULL END)`, 'avg_confidence')
-        .where('log.access_time >= :startOfToday', { startOfToday })
-        .andWhere('log.access_time <= :endOfToday', { endOfToday })
-        .andWhere('log.camera_id IN (:...cameraIds)', { cameraIds: ACTIVE_CAMERA_IDS })
-        .getRawOne();
-
-      if (todayLogRaw) {
-        todayLive = {
-          granted: Number(todayLogRaw.granted) || 0,
-          spoof: Number(todayLogRaw.spoof) || 0,
-          no_match: Number(todayLogRaw.no_match) || 0,
-          other: Number(todayLogRaw.other) || 0,
-          avg_confidence: todayLogRaw.avg_confidence != null ? Number(todayLogRaw.avg_confidence) : null,
-        };
-      }
-    } catch {
-      // Degrade gracefully if DB query fails
-    }
-
-    const results: Array<{
-      date: string;
-      granted: number;
-      spoof: number;
-      no_match: number;
-      other: number;
-      avg_confidence: number | null;
-      accuracy: number;
-    }> = [];
-
-    for (let i = clampedDays - 1; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const dKey = toUtcDateStr(d);
-
-      let itemData: {
-        granted: number;
-        spoof: number;
-        no_match: number;
-        other: number;
-        avg_confidence: number | null;
-      };
-
-      if (dKey === todayStr) {
-        itemData = todayLive;
-      } else {
-        const rolled = rolledMap.get(dKey);
-        if (rolled) {
-          itemData = {
-            granted: rolled.granted,
-            spoof: rolled.spoof,
-            no_match: rolled.no_match,
-            other: rolled.other,
-            avg_confidence: rolled.confCount > 0 ? rolled.confSum / rolled.confCount : null,
-          };
-        } else {
-          itemData = { granted: 0, spoof: 0, no_match: 0, other: 0, avg_confidence: null };
-        }
-      }
-
-      const denom = itemData.granted + itemData.spoof + itemData.no_match;
-      const accuracy = denom > 0 ? itemData.granted / denom : 0;
-
-      results.push({
-        date: dKey,
-        ...itemData,
-        accuracy,
-      });
-    }
-
-    return results;
+  async getRecognitionStats(days = 30) {
+    return statsOps.getRecognitionStats(days);
   }
 }
 
