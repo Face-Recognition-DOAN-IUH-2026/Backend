@@ -116,7 +116,9 @@ router.post('/', async (req: AuthRequest, res: Response) => {
 
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     const isRateLimit = errorMessage.includes('429') || errorMessage.includes('rate limit');
-    const isBothFailed = errorMessage.includes('Both LLM providers failed');
+    const isBothFailed =
+      errorMessage.includes('Both LLM providers failed') ||
+      errorMessage.includes('All LLM providers failed');
 
     const userMessage = isRateLimit
       ? 'He thong dang ban, vui long thu lai sau vai giay.'
