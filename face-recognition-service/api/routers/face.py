@@ -120,6 +120,7 @@ async def verify(
 async def identify(
     file: UploadFile = File(...),
     consent_given: bool = Form(True),
+    target_role: Optional[str] = Form(None),
     current_user: dict = Depends(get_current_user),
 ):
     """Nhận diện khuôn mặt 1:N trên Milvus thông qua hàng đợi Celery."""
@@ -134,7 +135,8 @@ async def identify(
     raw = await file.read()
     validate_image_upload(raw)
     object_key = await _store_temp_frame(raw)
-    task = identify_task.delay(object_key=object_key)
+    role_filter = target_role.strip().lower() if target_role and target_role.strip() else None
+    task = identify_task.delay(object_key=object_key, target_role=role_filter)
     return IdentificationResult(job_id=task.id)
 
 
