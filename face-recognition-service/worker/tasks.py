@@ -565,21 +565,33 @@ def verify_task(self, user_id: str, object_key: str | None = None, image_data: s
 
 
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
-def identify_task(self, object_key: str | None = None, image_data: str | None = None) -> dict:
-    """Tác vụ Celery nhận diện khuôn mặt 1:N trên Milvus (top 5 ứng viên)."""
-    logger.info("Identifying face")
+def identify_task(
+    self,
+    object_key: str | None = None,
+    image_data: str | None = None,
+    target_role: str | None = None,
+) -> dict:
+    """Tác vụ Celery nhận diện khuôn mặt 1:N trên Milvus (hỗ trợ lọc theo target_role với top_k=10)."""
+    logger.info("Identifying face (target_role=%s)", target_role)
     try:
         _, img = _resolve_image(object_key, image_data)
         vec = extract_embedding_placeholder(img)
         norm_vec = l2_normalize(vec)
-        results = _get_milvus().search(embedding=norm_vec, top_k=5)
+        normalized_role = target_role.strip().lower() if isinstance(target_role, str) and target_role.strip() else None
+        top_k = 10 if normalized_role else 5
+        results = _get_milvus().search(embedding=norm_vec, top_k=top_k)
         matches = []
+        filtered_results = []
         user_cache: dict[str, dict] = {}
         for h in results:
             pid = h["user_id"]
             if pid not in user_cache:
                 user_cache[pid] = _get_user_info(pid) or {"id": pid}
             user = user_cache[pid]
+            user_role = str(user.get("role") or "").lower()
+            if normalized_role and user_role != normalized_role:
+                continue
+            filtered_results.append(h)
             matches.append({
                 "user_id": pid,
                 "score": float(h["score"]),
@@ -589,7 +601,7 @@ def identify_task(self, object_key: str | None = None, image_data: str | None = 
                 "role": user.get("role"),
                 "created_at": user.get("created_at"),
             })
-        best = _resolve_best_match(results)
+        best = _resolve_best_match(filtered_results)
         best_match = None
         if best:
             best_user = user_cache.get(best["user_id"], {})
@@ -600,6 +612,7 @@ def identify_task(self, object_key: str | None = None, image_data: str | None = 
                 "email": best_user.get("email"),
                 "full_name": best_user.get("full_name"),
                 "student_code": best_user.get("student_code"),
+                "role": best_user.get("role"),
             }
         if object_key: _delete_temp_frame(object_key)
         result = {"status": "success", "matches": matches, "best_match": best_match}

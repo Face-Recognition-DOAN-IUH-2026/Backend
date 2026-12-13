@@ -67,6 +67,7 @@ export const ALL_ROUTES = [
   { path: '/books', label: 'Kho sách' },
   { path: '/patrons', label: 'Độc giả' },
   { path: '/borrow', label: 'Mượn sách' },
+  { path: '/kiosk-borrow', label: 'Trạm tự mượn (Kiosk)' },
   { path: '/borrow-slips', label: 'Danh sách phiếu mượn' },
   { path: '/return', label: 'Trả sách' },
   { path: '/gate', label: 'Cổng ra vào' },

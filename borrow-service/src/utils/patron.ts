@@ -7,11 +7,11 @@ export function patronIdFrom(user: { id?: string } | null | undefined): string {
   return user.id;
 }
 
-/** Kiểm tra tính hợp lệ của ID (UUID) rồi chuẩn hóa dữ liệu tóm tắt độc giả về định dạng snake_case thống nhất. */
+/** Kiểm tra tính hợp lệ của ID (UUID) và mã sinh viên rồi chuẩn hóa dữ liệu tóm tắt độc giả về định dạng snake_case thống nhất. */
 export function patronSummary(patron: PatronSummary | any) {
   const id = patron.id;
-  const studentCode = patron.student_code || patron.studentCode || null;
-  if (!id) throw new HttpError(502, 'Dữ liệu độc giả không hợp lệ');
+  const studentCode = patron.student_code || patron.studentCode;
+  if (!id || !studentCode) throw new HttpError(502, 'Dữ liệu độc giả không hợp lệ');
   if (!/^[0-9a-f]{32}$/i.test(id.replace(/-/g, ''))) {
     throw new HttpError(502, 'ID độc giả không hợp lệ');
   }

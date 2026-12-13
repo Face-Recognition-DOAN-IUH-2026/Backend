@@ -170,24 +170,18 @@ async def search_patrons(
 async def lookup_patron(
     student_code: Optional[str] = Query(None),
     card_number: Optional[str] = Query(None),
-    user_id: Optional[str] = Query(None),
-    email: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db_session),
     _auth: None = Depends(require_internal_key_or_staff),
 ):
-    """Tra cứu độc giả theo mã sinh viên, mã thẻ, user_id hoặc email kèm cờ has_face."""
+    """Tra cứu độc giả theo mã sinh viên hoặc mã thẻ kèm cờ has_face."""
     from urllib.parse import quote
     repo = PatronRepository(db)
     params = {}
     if student_code:
         params["student_code"] = student_code
-    if card_number:
+    elif card_number:
         params["card_number"] = card_number
-    if user_id:
-        params["user_id"] = user_id
-    if email:
-        params["email"] = email
-    if not params:
+    else:
         return {"exists": False, "patron": None, "has_face": False, "is_expired": False}
 
     query_str = "&".join(f"{k}={quote(str(v), safe='')}" for k, v in params.items())
