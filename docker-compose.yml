@@ -319,6 +319,7 @@ services:
       DB_HOST: postgres
       DB_NAME: aidb
       DB_SCHEMA: ai
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       ACCESS_SERVICE_URL: http://access-service:3003
       BORROW_SERVICE_URL: http://borrow-service:8000
       SCHEDULE_SERVICE_URL: http://schedule-service:3002
