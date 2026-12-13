@@ -120,7 +120,7 @@ async def verify(
 async def identify(
     file: UploadFile = File(...),
     consent_given: bool = Form(True),
-    target_role: Optional[str] = Form(None),
+    target_role: str | None = Form(None),
     current_user: dict = Depends(get_current_user),
 ):
     """Nhận diện khuôn mặt 1:N trên Milvus thông qua hàng đợi Celery."""
