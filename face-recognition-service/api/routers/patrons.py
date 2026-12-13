@@ -181,13 +181,13 @@ async def lookup_patron(
     params = {}
     if student_code:
         params["student_code"] = student_code
-    elif card_number:
+    if card_number:
         params["card_number"] = card_number
-    elif user_id:
+    if user_id:
         params["user_id"] = user_id
-    elif email:
+    if email:
         params["email"] = email
-    else:
+    if not params:
         return {"exists": False, "patron": None, "has_face": False, "is_expired": False}
 
     query_str = "&".join(f"{k}={quote(str(v), safe='')}" for k, v in params.items())

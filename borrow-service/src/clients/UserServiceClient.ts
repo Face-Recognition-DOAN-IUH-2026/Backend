@@ -45,7 +45,7 @@ async function request(path: string, init?: RequestInit) {
   }
 }
 
-/** Chuẩn hóa mã sinh viên (hỗ trợ bóc tách mã thẻ động dạng `IUH-<MSSV>-<số>`) và tra cứu thông tin độc giả qua user-service. */
+/** Chuẩn hóa mã sinh viên (hỗ trợ bóc tách mã thẻ động dạng `IUH-<MSSV>-<số>`, UUID hoặc email) và tra cứu thông tin độc giả qua user-service. */
 export async function lookupPatronByStudentCode(studentCode: string): Promise<PatronSummary> {
   let normalized = studentCode.trim();
   const dynamicMatch = normalized.match(/^IUH-([A-Za-z0-9]+)-\d+$/i);
@@ -53,7 +53,13 @@ export async function lookupPatronByStudentCode(studentCode: string): Promise<Pa
     normalized = dynamicMatch[1];
   }
   if (!normalized) throw new HttpError(400, 'student_code is required');
-  const res = await request(`/internal/patrons/lookup?student_code=${encodeURIComponent(normalized)}`);
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalized);
+  const queryParam = isUuid
+    ? `user_id=${encodeURIComponent(normalized)}`
+    : normalized.includes('@')
+      ? `email=${encodeURIComponent(normalized)}`
+      : `student_code=${encodeURIComponent(normalized)}`;
+  const res = await request(`/internal/patrons/lookup?${queryParam}`);
   if (res.status !== 200) throw new HttpError(404, 'Không tìm thấy độc giả');
   const data = await res.json() as any;
   if (!data.exists || !data.patron) throw new HttpError(404, 'Không tìm thấy độc giả voi MSSV nay');
