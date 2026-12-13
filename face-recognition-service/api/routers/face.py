@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 import uuid as _uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
@@ -32,6 +33,15 @@ from worker.tasks import (
 
 router = APIRouter(prefix="/face", tags=["face"])
 cooldown = CooldownService()
+
+
+def _build_cooldown_key(action: str, user_id: str, x_device_id: str | None) -> str:
+    """Tạo key cooldown Redis theo user_id và X-Device-Id (nếu hợp lệ) để hỗ trợ Kiosk đa máy."""
+    if x_device_id:
+        sanitized = re.sub(r"[^A-Za-z0-9_-]", "", x_device_id.strip())[:64]
+        if sanitized:
+            return f"{action}:{user_id}:{sanitized}"
+    return f"{action}:{user_id}"
 
 
 async def _store_temp_frame(raw: bytes) -> str:
@@ -98,6 +108,7 @@ async def verify(
     file: UploadFile = File(...),
     target_user_id: str = Form(...),
     consent_given: bool = Form(True),
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
     current_user: dict = Depends(get_current_user),
 ):
     """Xác thực khuôn mặt 1:1 theo target_user_id với cơ chế cooldown chống spam."""
@@ -105,7 +116,7 @@ async def verify(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
         )
-    if not await cooldown.acquire(f"verify:{current_user['id']}"):
+    if not await cooldown.acquire(_build_cooldown_key("verify", current_user["id"], x_device_id)):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Cooldown active"
         )
@@ -121,6 +132,7 @@ async def identify(
     file: UploadFile = File(...),
     consent_given: bool = Form(True),
     target_role: str | None = Form(None),
+    x_device_id: str | None = Header(default=None, alias="X-Device-Id"),
     current_user: dict = Depends(get_current_user),
 ):
     """Nhận diện khuôn mặt 1:N trên Milvus thông qua hàng đợi Celery."""
@@ -128,7 +140,7 @@ async def identify(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
         )
-    if not await cooldown.acquire(f"identify:{current_user['id']}"):
+    if not await cooldown.acquire(_build_cooldown_key("identify", current_user["id"], x_device_id)):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Cooldown active"
         )
