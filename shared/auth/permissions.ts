@@ -41,12 +41,16 @@ export interface RolePermissionConfig {
   crud: Record<SystemResource, ResourceCrudPermission>;
 }
 
+export type DashboardMode = 'standard' | 'kiosk_borrow' | 'compact';
+
 export interface UserPermissionOverride {
   enabled: boolean;
   grantedPages: string[];
   revokedPages: string[];
   grantedCrud: Partial<Record<SystemResource, Partial<ResourceCrudPermission>>>;
   revokedCrud: Partial<Record<SystemResource, Partial<ResourceCrudPermission>>>;
+  landingPage?: string;
+  dashboardMode?: DashboardMode;
 }
 
 export interface EffectivePermissions {
@@ -54,6 +58,8 @@ export interface EffectivePermissions {
   isCustom: boolean;
   allowedPages: string[];
   crud: Record<SystemResource, ResourceCrudPermission>;
+  landingPage?: string;
+  dashboardMode?: DashboardMode;
 }
 
 export const ALL_ROUTES = [
@@ -215,11 +221,22 @@ export function resolveEffectivePermissions(
     });
   });
 
+  const allowedPages = Array.from(pageSet);
+  const validModes: DashboardMode[] = ['standard', 'kiosk_borrow', 'compact'];
+  const dashboardMode = override.dashboardMode && validModes.includes(override.dashboardMode)
+    ? override.dashboardMode
+    : undefined;
+  const landingPage = override.landingPage && allowedPages.includes(override.landingPage)
+    ? override.landingPage
+    : undefined;
+
   return {
     role: normalizedRole,
     isCustom: true,
-    allowedPages: Array.from(pageSet),
+    allowedPages,
     crud: effectiveCrud,
+    ...(landingPage ? { landingPage } : {}),
+    ...(dashboardMode ? { dashboardMode } : {}),
   };
 }
 
@@ -245,7 +262,7 @@ function getSharedRedis() {
   }
 }
 
-async function resolvePermissionsFromRedis(userId: string, role: string): Promise<EffectivePermissions | null> {
+export async function resolvePermissionsFromRedis(userId: string, role: string): Promise<EffectivePermissions | null> {
   const client = getSharedRedis();
   if (!client) return null;
   if (client.status === 'wait') {

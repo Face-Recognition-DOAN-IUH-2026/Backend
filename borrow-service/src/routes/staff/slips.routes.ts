@@ -16,7 +16,7 @@ import { SlipService } from '../../services/SlipService';
 import { assessCopyBorrowability, markCopyAsBorrowed } from '../../constants/copy';
 import { patronSummary } from '../../utils/patron';
 import { findCopyByBarcode } from '../../utils/barcode';
-import { assertOperatorInsideLibrary, isKioskBorrowRole } from '../../utils/operatorPresence';
+import { assertOperatorInsideLibrary, isKioskBorrowRequest } from '../../utils/operatorPresence';
 
 const router = Router();
 
@@ -181,7 +181,7 @@ router.post('/slip/create', requireDynamicPermission('borrows', 'create'), async
       note: z.string().nullable().optional(),
     }).parse(req.body);
 
-    if (isKioskBorrowRole(req.user?.role)) {
+    if (await isKioskBorrowRequest(req)) {
       const accessStatus = await getPatronAccessStatus(body.patron_id);
       if (!accessStatus.inside) {
         if (accessStatus.isExpired) {
