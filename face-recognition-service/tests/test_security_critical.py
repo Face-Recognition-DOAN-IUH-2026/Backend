@@ -152,13 +152,12 @@ def _mock_temp_frames():
 
 class TestSyncFaceLogin:
 
-    @patch("worker.tasks.run_liveness_analysis", return_value={"is_live": True, "liveness_score": 0.9})
     @patch("worker.tasks.detect_face_once")
     @patch("worker.tasks.safe_read_image_from_bytes")
     @patch("worker.tasks.resize_if_necessary")
     @patch("worker.tasks._get_user_via_api")
     @patch("worker.tasks.jwt")
-    def test_happy_path(self, mock_jwt, mock_user, mock_resize, mock_read, mock_detect, mock_liveness):
+    def test_happy_path(self, mock_jwt, mock_user, mock_resize, mock_read, mock_detect):
         from worker.tasks import _sync_face_login
 
         embedding = np.random.rand(512).astype(np.float32)
@@ -216,38 +215,6 @@ class TestSyncFaceLogin:
         assert result["status"] == "error"
         assert "không khớp" in result["error"].lower() or "Không khớp" in result["error"]
 
-    @patch("worker.tasks.run_liveness_analysis", return_value={"is_live": False, "liveness_score": 0.2})
-    @patch("worker.tasks.detect_face_once")
-    @patch("worker.tasks.safe_read_image_from_bytes")
-    @patch("worker.tasks.resize_if_necessary")
-    @patch("worker.tasks._get_user_via_api")
-    def test_spoof_detected(self, mock_user, mock_resize, mock_read, mock_detect, mock_liveness):
-        from worker.tasks import _sync_face_login
-
-        embedding = np.random.rand(512).astype(np.float32)
-        mock_detect.return_value = {"valid": True, "embedding": embedding, "face": _make_face_object(embedding)}
-        mock_resize.return_value = MagicMock()
-        mock_read.return_value = MagicMock()
-        mock_user.return_value = _make_user_data(user_id="user-1")
-
-        with patch("worker.tasks._get_milvus") as milvus_mock:
-            milvus_mock.return_value.search.return_value = [
-                {"user_id": "user-1", "score": 0.9, "angle": "frontal"},
-            ]
-            with patch("redis.Redis") as redis_mod:
-                redis_inst = MagicMock()
-                # No lockout (get returns None), but fail counter incremented
-                def mock_get(key):
-                    return None
-                redis_inst.get = mock_get
-                redis_inst.incr.return_value = 1
-                redis_mod.from_url.return_value = redis_inst
-
-                result = _sync_face_login(b"fake-image-bytes")
-
-        assert result["status"] == "error"
-        assert "giả mạo" in result["error"].lower() or "Phát hiện" in result["error"]
-
     @patch("worker.tasks.detect_face_once")
     @patch("worker.tasks.safe_read_image_from_bytes")
     @patch("worker.tasks.resize_if_necessary")
@@ -276,13 +243,12 @@ class TestSyncFaceLogin:
         assert result["status"] == "error"
         assert "khóa" in result["error"].lower() or "tạm thời" in result["error"]
 
-    @patch("worker.tasks.run_liveness_analysis", return_value={"is_live": True, "liveness_score": 0.9})
     @patch("worker.tasks.detect_face_once")
     @patch("worker.tasks.safe_read_image_from_bytes")
     @patch("worker.tasks.resize_if_necessary")
     @patch("worker.tasks._get_user_via_api")
     @patch("worker.tasks.jwt")
-    def test_deletes_fail_counter_on_success(self, mock_jwt, mock_user, mock_resize, mock_read, mock_detect, mock_liveness):
+    def test_deletes_fail_counter_on_success(self, mock_jwt, mock_user, mock_resize, mock_read, mock_detect):
         from worker.tasks import _sync_face_login
 
         embedding = np.random.rand(512).astype(np.float32)
@@ -314,11 +280,10 @@ class TestSyncFaceLogin:
 
 class TestProcessSingleFace:
 
-    @patch("worker.tasks.liveness_from_face", return_value={"is_live": True, "liveness_score": 0.9})
     @patch("worker.tasks._get_access_status")
     @patch("worker.tasks._get_user_via_api")
     @patch("worker.tasks._check_redis_cooldown", return_value=False)
-    def test_happy_path_granted(self, mock_cooldown, mock_user, mock_access, mock_liveness):
+    def test_happy_path_granted(self, mock_cooldown, mock_user, mock_access):
         from worker.tasks import _process_single_face
 
         embedding = np.random.rand(512).astype(np.float32)
@@ -372,11 +337,10 @@ class TestProcessSingleFace:
 
         assert result is None
 
-    @patch("worker.tasks.liveness_from_face")
     @patch("worker.tasks._get_access_status")
     @patch("worker.tasks._get_user_via_api")
     @patch("worker.tasks._check_redis_cooldown", return_value=False)
-    def test_expired_membership(self, mock_cooldown, mock_user, mock_access, mock_liveness):
+    def test_expired_membership(self, mock_cooldown, mock_user, mock_access):
         from worker.tasks import _process_single_face
 
         embedding = np.random.rand(512).astype(np.float32)
@@ -393,32 +357,6 @@ class TestProcessSingleFace:
             result = _process_single_face("cam-entry-1", MagicMock(), face_data, raw_bytes=b"frame")
 
         assert result is None
-
-    @patch("worker.tasks.liveness_from_face", return_value={"is_live": False, "liveness_score": 0.2})
-    @patch("worker.tasks._get_access_status")
-    @patch("worker.tasks._get_user_via_api")
-    @patch("worker.tasks._check_redis_cooldown", return_value=False)
-    def test_liveness_fail(self, mock_cooldown, mock_user, mock_access, mock_liveness):
-        """Gate cameras bypass Layer 2 passive liveness and grant access directly."""
-        from worker.tasks import _process_single_face
-
-        embedding = np.random.rand(512).astype(np.float32)
-        face = _make_face_object(embedding)
-        face_data = {"embedding": embedding, "face": face, "score": 0.95}
-
-        mock_user.return_value = _make_user_data(user_id="user-1")
-        mock_access.return_value = _make_access_status(current_status="outside")
-
-        with patch("worker.tasks._get_milvus") as milvus_mock:
-            milvus_mock.return_value.search.return_value = [
-                {"user_id": "user-1", "score": 0.9, "angle": "frontal"},
-            ]
-            result = _process_single_face("cam-entry-1", MagicMock(), face_data, raw_bytes=b"frame")
-
-        assert result is not None
-        assert result["status"] == "granted"
-        assert result["is_live"] is True
-        mock_liveness.assert_not_called()
 
     @patch("worker.tasks._get_access_status")
     @patch("worker.tasks._get_user_via_api")

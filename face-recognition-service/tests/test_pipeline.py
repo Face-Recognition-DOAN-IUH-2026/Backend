@@ -7,7 +7,6 @@ import pytest
 from worker.tasks_pipeline import (
     extract_embedding_placeholder,
     resize_if_necessary,
-    run_liveness_analysis,
     safe_read_image_from_bytes,
 )
 
@@ -50,9 +49,3 @@ def test_extract_embedding_placeholder_shape():
     vec = extract_embedding_placeholder(img)
     assert len(vec) == 512
     assert all(isinstance(v, float) for v in vec)
-
-
-def test_run_liveness_analysis():
-    img = np.zeros((100, 100, 3), dtype=np.uint8)
-    result = run_liveness_analysis(img)
-    assert "is_live" in result or "liveness_score" in result

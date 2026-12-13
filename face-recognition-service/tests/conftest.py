@@ -40,11 +40,10 @@ def mock_celery_task():
     with patch("worker.tasks.batch_enroll_task", return_value=mock_task) as mock:
         with patch("worker.tasks.verify_task", return_value=mock_task):
             with patch("worker.tasks.identify_task", return_value=mock_task):
-                with patch("worker.tasks.liveness_task", return_value=mock_task):
-                    with patch("worker.tasks.delete_user_task", return_value=mock_task):
-                        with patch("worker.tasks.enroll_face", return_value=mock_task):
-                            with patch("worker.tasks.verify_face", return_value=mock_task):
-                                yield mock_task
+                with patch("worker.tasks.delete_user_task", return_value=mock_task):
+                    with patch("worker.tasks.enroll_face", return_value=mock_task):
+                        with patch("worker.tasks.verify_face", return_value=mock_task):
+                            yield mock_task
 
 
 @pytest.fixture

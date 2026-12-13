@@ -24,9 +24,7 @@ from worker.tasks_pipeline import (
     detect_face_once,
     enhance_illumination,
     extract_embedding_placeholder,
-    liveness_from_face,
     resize_if_necessary,
-    run_liveness_analysis,
     safe_read_image_from_bytes,
 )
 
@@ -360,24 +358,6 @@ def enroll_task(
                 "count": quality.get("count"),
             }
 
-        # Only run liveness for frontal to reduce friction (per existing enroll_face logic)
-        if angle == "frontal":
-            liveness = run_liveness_analysis(img)
-            if not liveness.get("is_live", False):
-                if object_key:
-                    _delete_temp_frame(object_key)
-                logger.warning(
-                    "Enroll: liveness check failed for patron_id %s (angle=%s), score=%.4f",
-                    patron_id,
-                    angle,
-                    liveness.get("liveness_score", 0),
-                )
-                return {
-                    "status": "error",
-                    "error": "LIVENESS_FAILED",
-                    "liveness_score": liveness.get("liveness_score"),
-                }
-
         vec = extract_embedding_placeholder(img)
         vec_arr = np.array(vec, dtype=np.float32)
         vec_sum = float(np.sum(np.abs(vec_arr)))
@@ -702,24 +682,6 @@ def _sync_face_login(raw_bytes: bytes) -> dict:
                 "error": "Đăng nhập khuôn mặt tạm thời không khả dụng. Vui lòng dùng mật khẩu.",
             }
 
-        # FIX: Dùng ảnh GỐC (chưa qua CLAHE) để kiểm tra liveness
-        # CLAHE khuếch đại cạnh frame → analyze_screen_bezel() nhận nhầm là màn hình → false positive
-        liveness = run_liveness_analysis(img_original)
-        is_live = liveness.get("is_live", False)
-        if not is_live:
-            logger.warning("Spoof attempt detected for user %s (%s): %s", user_email, user_id, liveness.get("veto_reasons"))
-            try:
-                import redis as _redis
-                r = _redis.Redis.from_url(settings.redis_url)
-                fail_key = f"face_login_fail:{user_id}"
-                fail_count = r.incr(fail_key)
-                if fail_count == 1:
-                    r.expire(fail_key, 900)
-                r.close()
-            except Exception:
-                pass
-            return {"status": "error", "error": "Phát hiện giả mạo. Vui lòng dùng mật khẩu hoặc thử lại."}
-
         import datetime as dt
         access_token = jwt.encode(
             {
@@ -777,31 +739,6 @@ def _sync_face_login(raw_bytes: bytes) -> dict:
 
 
 @celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
-def liveness_task(self, object_key: str | None = None, image_data: str | None = None) -> dict:
-    """Tác vụ Celery đánh giá thực thể sống (liveness) cho ảnh đầu vào."""
-    logger.info("Running liveness check")
-    try:
-        _, img = _resolve_image(object_key, image_data)
-        result = run_liveness_analysis(img)
-        if object_key: _delete_temp_frame(object_key)
-        publish_result = {"status": "success", **result}
-        try:
-            _publish_face_result(self.request.id, "liveness", "SUCCESS", publish_result)
-        except Exception as pub_exc:
-            logger.warning("Failed to publish face_result for liveness: %s", pub_exc)
-        return publish_result
-    except Exception as exc:
-        # Do NOT delete temp frame here — retry still needs the same MinIO key.
-        logger.exception("Liveness check failed")
-        if self.request.retries >= (self.max_retries or 0):
-            try:
-                _publish_face_result(self.request.id, "liveness", "FAILURE", {"error": str(exc)})
-            except Exception:
-                pass
-        raise self.retry(exc=exc)
-
-
-@celery_app.task(bind=True, max_retries=2, default_retry_delay=5)
 def process_image_task(
     self,
     object_key: str,
@@ -850,16 +787,12 @@ def process_image_task(
                 })
             result = {"matches": matches}
 
-        elif process_type == "liveness_check":
-            result = run_liveness_analysis(img)
-
         else:
-            # face_recognition: identify + liveness in one pass
+            # face_recognition: identify in one pass
             vec = extract_embedding_placeholder(img)
             norm_vec = l2_normalize(vec)
             search_results = _get_milvus().search(embedding=norm_vec, top_k=5)
             best = _resolve_best_match(search_results, settings.face_match_threshold)
-            liveness = {"is_live": True, "liveness_score": 1.0}
             if best:
                 patron_id = best["user_id"]
                 user = _get_user_via_api(patron_id)
@@ -871,8 +804,6 @@ def process_image_task(
                     "student_code": (user or {}).get("student_code"),
                     "full_name": (user or {}).get("full_name"),
                     "score": best["score"],
-                    "is_live": liveness.get("is_live"),
-                    "liveness_score": liveness.get("liveness_score"),
                 })
             else:
                 _publish_camera_event({
@@ -885,7 +816,6 @@ def process_image_task(
                     {"user_id": h["user_id"], "score": float(h["score"])}
                     for h in search_results
                 ],
-                **liveness,
             }
 
         if object_key:
@@ -1537,9 +1467,7 @@ def verify_face(self, patron_id: str, object_key: str) -> dict:
             _delete_temp_frame(object_key)
             _call_access_service("POST", f"/internal/access/patrons/{patron_id}/revert-pending", camera_id="kiosk")
             return {"status": "error", "error": "Face does not match", "score": score}
-        # Kiosk mode captures a static snapshot from client camera; bypass anti-spoof check
-        liveness = {"is_live": True, "liveness_score": 1.0}
-
+        # Kiosk mode captures a static snapshot from client camera; no anti-spoof check
         # Lookup patron info through user-service; kiosk still owns its access decision.
         user_data = _get_user_via_api(patron_id) or {}
         full_name = user_data.get("full_name") or user_data.get("fullName") or "Unknown"
@@ -1570,7 +1498,7 @@ def verify_face(self, patron_id: str, object_key: str) -> dict:
                 "access_type": access_type,
                 "score": score,
                 "is_live": True,
-                "liveness_score": liveness.get("liveness_score"),
+                "liveness_score": 1.0,
                 "patron_id": patron_id,
                 "full_name": full_name,
                 "student_code": student_code,
@@ -1587,7 +1515,7 @@ def verify_face(self, patron_id: str, object_key: str) -> dict:
             "score": score,
             "access_type": access_type,
             "is_live": True,
-            "liveness_score": liveness.get("liveness_score"),
+            "liveness_score": 1.0,
         }
     except Exception as exc:
         _publish_face_result(self.request.id, "face_recognition", "FAILURE", {"error": str(exc)})

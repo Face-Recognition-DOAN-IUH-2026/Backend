@@ -10,8 +10,6 @@ from worker.face_model import (
     enhance_illumination,
     estimate_blur,
     extract_embedding,
-    check_liveness,
-    liveness_from_face,
 )
 
 
@@ -42,9 +40,4 @@ def resize_if_necessary(img: "cv2.Mat", *, max_w: int, max_h: int, max_pixels: i
 def extract_embedding_placeholder(img: "cv2.Mat") -> list[float]:
     """Trích xuất vector đặc trưng khuôn mặt 512 chiều từ ảnh đầu vào."""
     return extract_embedding(img)
-
-
-def run_liveness_analysis(img: "cv2.Mat") -> dict:
-    """Chạy phân tích thực thể sống (liveness) cho ảnh đầu vào."""
-    return check_liveness(img)
 
