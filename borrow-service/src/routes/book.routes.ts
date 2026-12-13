@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { auth, AuthRequest, requireDynamicPermission } from '../middlewares/auth';
 import { HttpError } from '../../../shared/error-handler';
+import { AppDataSource } from '../data-source';
 import { BorrowRepository } from '../repositories/BorrowRepository';
 import { fetchGoogleBooks } from '../clients/GoogleBooksClient';
 import { serializeBookWithStats } from '../services/serializers';
@@ -63,6 +64,49 @@ router.get('/books', async (req, res, next) => {
       limit,
       aggregateStats,
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /books/trending — Public-to-authenticated trending books for Kiosk Home / Discovery
+router.get('/books/trending', async (req, res, next) => {
+  try {
+    const rawDays = Number(req.query.days ?? 30);
+    const days = Number.isFinite(rawDays) ? Math.min(365, Math.max(1, Math.floor(rawDays))) : 30;
+    const rawLimit = Number(req.query.limit ?? 12);
+    const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : 12;
+
+    const repo = new BorrowRepository();
+    const rows: Array<{
+      book_id: string;
+      borrow_count: string;
+    }> = await AppDataSource.query(
+      `SELECT br.book_id, COUNT(*)::int AS borrow_count
+       FROM borrow_records br
+       WHERE br.borrow_at >= NOW() - ($1::int || ' days')::interval
+       GROUP BY br.book_id
+       ORDER BY borrow_count DESC
+       LIMIT $2`,
+      [days, limit],
+    );
+
+    const countMap = new Map(rows.map((r) => [r.book_id, Number(r.borrow_count) || 0]));
+    const { items, stats } = await repo.listBooks(0, Math.max(limit, 50));
+
+    const ranked = items
+      .map((book) => {
+        const stat = stats.get(book.id) || { total: 0, available: 0 };
+        const serialized = serializeBookWithStats(book, stat.total, stat.available);
+        return {
+          ...serialized,
+          borrow_count: countMap.get(book.id) || 0,
+        };
+      })
+      .sort((a, b) => (b.borrow_count - a.borrow_count) || ((b.available_copies || 0) - (a.available_copies || 0)))
+      .slice(0, limit);
+
+    res.json({ days, items: ranked });
   } catch (error) {
     next(error);
   }

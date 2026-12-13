@@ -16,7 +16,7 @@ import { SlipService } from '../../services/SlipService';
 import { assessCopyBorrowability, markCopyAsBorrowed } from '../../constants/copy';
 import { patronSummary } from '../../utils/patron';
 import { findCopyByBarcode } from '../../utils/barcode';
-import { assertOperatorInsideLibrary } from '../../utils/operatorPresence';
+import { assertOperatorInsideLibrary, isKioskBorrowRole } from '../../utils/operatorPresence';
 
 const router = Router();
 
@@ -180,6 +180,16 @@ router.post('/slip/create', requireDynamicPermission('borrows', 'create'), async
       })).min(1),
       note: z.string().nullable().optional(),
     }).parse(req.body);
+
+    if (isKioskBorrowRole(req.user?.role)) {
+      const accessStatus = await getPatronAccessStatus(body.patron_id);
+      if (!accessStatus.inside) {
+        if (accessStatus.isExpired) {
+          throw new HttpError(403, `Phiên làm việc của độc giả đã hết hạn (${config.maxEntryHours}h). Vui lòng quét lại tại cổng vào.`, 'PATRON_ACCESS_EXPIRED');
+        }
+        throw new HttpError(403, 'Độc giả chưa có mặt trong thư viện. Vui lòng quét khuôn mặt tại cổng vào trước khi mượn sách.', 'PATRON_NOT_INSIDE');
+      }
+    }
 
     const repo = new BorrowRepository();
     const bookIds: string[] = [];

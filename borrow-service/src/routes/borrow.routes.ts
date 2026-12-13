@@ -146,8 +146,8 @@ router.post('/fines/pay', requireDynamicPermission('borrows', 'update'), async (
 });
 
 
-// POST / — Single borrow by barcode scan
-router.post('/', requireRole(['patron', 'admin', 'staff']), async (req: AuthRequest, res, next) => {
+// POST / — Single borrow by barcode scan (controlled via dynamic RBAC: borrows.create)
+router.post('/', requireDynamicPermission('borrows', 'create'), async (req: AuthRequest, res, next) => {
   try {
     const body = z.object({ barcode: z.string().min(1), isbn: z.string().optional() }).parse(req.body);
     const userId = patronIdFrom(req.user);
