@@ -247,4 +247,74 @@ router.put('/books/:book_id/quantity', async (req: Request, res: Response) => {
   }
 });
 
+/** Aggregate trending borrows and optional co-borrow signals for recommendation ranking. */
+router.get('/books/trending-stats', async (req: Request, res: Response) => {
+  try {
+    const rawDays = Number(req.query.days ?? 30);
+    const days = Number.isFinite(rawDays) ? Math.min(365, Math.max(1, Math.floor(rawDays))) : 30;
+    const rawLimit = Number(req.query.limit ?? 50);
+    const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.floor(rawLimit))) : 50;
+
+    const trendingRows: Array<{
+      book_id: string;
+      borrow_count: string;
+      unique_patrons: string;
+      last_borrowed_at: string;
+    }> = await AppDataSource.query(
+      `SELECT br.book_id,
+              COUNT(*)::int AS borrow_count,
+              COUNT(DISTINCT br.patron_id)::int AS unique_patrons,
+              MAX(br.borrow_at) AS last_borrowed_at
+       FROM borrow_records br
+       WHERE br.borrow_at >= NOW() - ($1::int || ' days')::interval
+       GROUP BY br.book_id
+       ORDER BY borrow_count DESC, last_borrowed_at DESC
+       LIMIT $2`,
+      [days, limit],
+    );
+
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const seedBookIds = String(req.query.seedBookIds || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => uuidRe.test(s))
+      .slice(0, 20);
+
+    let coBorrowed: Array<{ book_id: string; co_borrow_count: number }> = [];
+    if (seedBookIds.length > 0) {
+      const coRows: Array<{ book_id: string; co_borrow_count: string }> = await AppDataSource.query(
+        `SELECT br2.book_id,
+                COUNT(DISTINCT br2.patron_id)::int AS co_borrow_count
+         FROM borrow_records br1
+         INNER JOIN borrow_records br2
+           ON br2.patron_id = br1.patron_id
+          AND br2.book_id <> ALL($1::uuid[])
+         WHERE br1.book_id = ANY($1::uuid[])
+         GROUP BY br2.book_id
+         ORDER BY co_borrow_count DESC
+         LIMIT $2`,
+        [seedBookIds, limit],
+      );
+      coBorrowed = coRows.map((r) => ({
+        book_id: r.book_id,
+        co_borrow_count: Number(r.co_borrow_count) || 0,
+      }));
+    }
+
+    res.json({
+      days,
+      trending: trendingRows.map((r) => ({
+        book_id: r.book_id,
+        borrow_count: Number(r.borrow_count) || 0,
+        unique_patrons: Number(r.unique_patrons) || 0,
+        last_borrowed_at: r.last_borrowed_at,
+      })),
+      co_borrowed: coBorrowed,
+    });
+  } catch (error) {
+    console.error('Error fetching trending book stats:', error);
+    res.status(500).json({ detail: 'Internal server error' });
+  }
+});
+
 export default router;

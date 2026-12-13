@@ -77,6 +77,15 @@ export interface BookRecommendation {
   category: string;
   reason: string;
   relevance_score: number;
+  slot_type?: 'personalized' | 'cohort' | 'trending' | 'explore';
+  tags?: string[];
+  score_breakdown?: {
+    personal: number;
+    collab: number;
+    trending: number;
+    availability: number;
+    freshness: number;
+  };
 }
 
 export interface BookRecommendationResponse {
@@ -85,4 +94,6 @@ export interface BookRecommendationResponse {
   recommendations: BookRecommendation[];
   generated_at: string;
   model: string;
+  total_candidates?: number;
+  has_more?: boolean;
 }

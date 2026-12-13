@@ -2,18 +2,38 @@ import { z } from 'zod';
 import { AppDataSource } from '../data-source';
 import { AiInsight } from '../entities/AiInsight';
 import { AiRun } from '../entities/AiRun';
+import { PatronBookEvent, type RecommendationEventType, type RecommendationSlotType } from '../entities/PatronBookEvent';
 import { config } from '../config';
 import { HttpError } from '../../../shared/error-handler';
 import { OpenRouterClient } from '../clients/OpenRouterClient';
 import { retrieve } from '../rag/retriever';
 import { DataCollector } from './DataCollector';
-import { AiInsightDto, BookRecommendation, BookRecommendationResponse, CommandCenterSummary, InsightExplanation, LibraryOperationsSnapshot } from './types';
+import { AiInsightDto, BookRecommendationResponse, CommandCenterSummary, InsightExplanation, LibraryOperationsSnapshot } from './types';
+import { buildForYouFeed, type CoBorrowStat, type TrendingBookStat } from './recommendations/RecommendationEngine';
 import { getServiceToken } from '../../../shared/auth';
 
 const insightRepo = () => AppDataSource.getRepository(AiInsight);
 const runRepo = () => AppDataSource.getRepository(AiRun);
+const eventRepo = () => AppDataSource.getRepository(PatronBookEvent);
 
 const chatSchema = z.object({ question: z.string().min(1).max(1000) });
+
+const recommendationEventSchema = z.object({
+  student_code: z.string().min(1).max(50),
+  patron_id: z.string().max(100).optional(),
+  book_id: z.string().min(1).max(100),
+  isbn: z.string().max(30).optional(),
+  event_type: z.enum(['impression', 'view', 'dwell', 'click', 'waitlist', 'like', 'dismiss', 'borrow']),
+  dwell_ms: z.number().int().min(0).max(3600000).optional(),
+  source: z.enum(['web', 'mobile']).optional(),
+  slot_type: z.enum(['personalized', 'cohort', 'trending', 'explore']).optional(),
+});
+
+export interface RecommendBooksOptions {
+  limit?: number;
+  offset?: number;
+  excludeIds?: string[];
+}
 
 /** Chuyển đổi entity `AiInsight` từ cơ sở dữ liệu sang DTO trả về cho API. */
 function dto(entity: AiInsight): AiInsightDto {
@@ -86,93 +106,105 @@ export class AiService {
     return dto(await insightRepo().save(insight));
   }
 
-  /** Gợi ý tối đa 8 đầu sách còn sẵn cho độc giả dựa trên lịch sử mượn (tác giả, thể loại) và tỷ lệ bản sao khả dụng. */
-  async recommendBooks(token: string, studentCode: string): Promise<BookRecommendationResponse> {
-    const [historyRes, booksRes] = await Promise.all([
+  /** Ghi nhận một hoặc nhiều tín hiệu hành vi để cập nhật hồ sơ sở thích For-You. */
+  async recordRecommendationEvents(body: unknown): Promise<{ recorded: number }> {
+    const rawItems = Array.isArray((body as any)?.events) ? (body as any).events : [body];
+    const valid = rawItems
+      .slice(0, 50)
+      .map((item: unknown) => recommendationEventSchema.safeParse(item))
+      .filter((r: any): r is { success: true; data: z.infer<typeof recommendationEventSchema> } => r.success)
+      .map((r: any) => r.data);
+
+    if (valid.length === 0) {
+      throw new HttpError(400, 'No valid recommendation events provided');
+    }
+
+    const entities = valid.map((e: z.infer<typeof recommendationEventSchema>) =>
+      eventRepo().create({
+        studentCode: e.student_code,
+        patronId: e.patron_id || null,
+        bookId: e.book_id,
+        isbn: e.isbn || null,
+        eventType: e.event_type as RecommendationEventType,
+        dwellMs: e.dwell_ms ?? null,
+        source: e.source || 'web',
+        slotType: (e.slot_type || null) as RecommendationSlotType | null,
+      }),
+    );
+
+    await eventRepo().save(entities);
+    return { recorded: entities.length };
+  }
+
+  /** Gợi ý sách theo mô hình For-You đa tín hiệu (sở thích có time-decay, co-borrow, trending, explore). */
+  async recommendBooks(
+    token: string,
+    studentCode: string,
+    options: RecommendBooksOptions = {},
+  ): Promise<BookRecommendationResponse> {
+    const [historyRes, booksRes, events] = await Promise.all([
       this.fetchInternal(`${config.borrowServiceUrl}/borrow/internal/patrons/${studentCode}/history`),
       this.fetchWithAuth(`${config.borrowServiceUrl}/borrow/books?skip=0&limit=200`, token),
+      this.safeLoadPatronEvents(studentCode),
     ]);
 
     const patronHistory = Array.isArray(historyRes) ? historyRes : [];
-    const availableBooks = Array.isArray(booksRes?.items) ? booksRes.items : (Array.isArray(booksRes) ? booksRes : []);
+    const availableBooks = Array.isArray(booksRes?.items)
+      ? booksRes.items
+      : (Array.isArray(booksRes) ? booksRes : []);
 
     const patronName = patronHistory.length > 0
       ? (patronHistory[0] as any)?.patron_name || (patronHistory[0] as any)?.patron?.name || studentCode
       : studentCode;
 
-    const borrowedAuthorCategory = new Set<string>();
-    const borrowedIsbns = new Set<string>();
-    for (const record of patronHistory) {
-      const r = record as any;
-      if (r.book?.author) borrowedAuthorCategory.add(r.book.author.toLowerCase());
-      if (r.book?.category) borrowedAuthorCategory.add(r.book.category.toLowerCase());
-      if (r.isbn || r.book?.isbn) borrowedIsbns.add((r.isbn || r.book?.isbn).replace(/-/g, ''));
-    }
+    const seedIds = Array.from(
+      new Set([
+        ...patronHistory.map((r: any) => r.book_id || r.book?.id).filter(Boolean),
+        ...events
+          .filter((e) => e.eventType === 'like' || e.eventType === 'waitlist' || e.eventType === 'borrow')
+          .map((e) => e.bookId),
+      ]),
+    ).slice(0, 15);
 
-    const recommendations: BookRecommendation[] = [];
-    const scored: Array<{ book: any; score: number; reasons: string[] }> = [];
+    const trendingUrl = seedIds.length > 0
+      ? `${config.borrowServiceUrl}/borrow/internal/books/trending-stats?days=30&limit=80&seedBookIds=${encodeURIComponent(seedIds.join(','))}`
+      : `${config.borrowServiceUrl}/borrow/internal/books/trending-stats?days=30&limit=80`;
+    const trendingRes = await this.fetchInternal(trendingUrl);
+    const trending: TrendingBookStat[] = Array.isArray(trendingRes?.trending) ? trendingRes.trending : [];
+    const coBorrowed: CoBorrowStat[] = Array.isArray(trendingRes?.co_borrowed) ? trendingRes.co_borrowed : [];
 
-    for (const book of availableBooks) {
-      const b = book as any;
-      const bookIsbn = (b.isbn || '').replace(/-/g, '');
-      if (borrowedIsbns.has(bookIsbn)) continue;
-      if (b.available_copies != null && b.available_copies <= 0) continue;
-
-      const bookCategory = (b.category || b.categories || '').toLowerCase();
-      const reasons: string[] = [];
-      let score = 0;
-
-      if (b.author && borrowedAuthorCategory.has(b.author.toLowerCase())) {
-        score += 30;
-        reasons.push(`Độc giả đã từng mượn sách của tác giả "${b.author}"`);
-      }
-      if (bookCategory && borrowedAuthorCategory.has(bookCategory)) {
-        score += 25;
-        reasons.push(`Cùng thể loại với sách đã mượn trước đây`);
-      }
-      if (bookCategory && !borrowedAuthorCategory.has(bookCategory)) {
-        score += 5;
-      }
-      if (b.total_copies && b.available_copies && b.available_copies / b.total_copies > 0.5) {
-        score += 10;
-        reasons.push(`Sách đang có sẵn nhiều bản sao`);
-      }
-      if (b.available_copies != null && b.available_copies === 1) {
-        score -= 5;
-      }
-
-      if (reasons.length === 0 && score > 0) {
-        reasons.push('Sách mới, phù hợp với sở thích chung');
-      }
-      if (score > 0 || reasons.length === 0) {
-        scored.push({ book: b, score, reasons });
-      }
-    }
-
-    scored.sort((a, b) => b.score - a.score);
-    const topBooks = scored.slice(0, 8);
-
-    for (const item of topBooks) {
-      const b = item.book;
-      recommendations.push({
-        book_id: b.id || '',
-        isbn: b.isbn || '',
-        title: b.title || 'Không rõ tên',
-        author: b.author || 'Không rõ',
-        cover_url: b.cover_url || '',
-        category: b.category || b.categories || '',
-        reason: item.reasons.length > 0 ? item.reasons[0] : 'Sách phổ biến trong thư viện',
-        relevance_score: Math.min(100, Math.max(10, item.score + (item.reasons.length * 5))),
-      });
-    }
+    const feed = buildForYouFeed({
+      catalog: availableBooks,
+      history: patronHistory,
+      events,
+      trending,
+      coBorrowed,
+      limit: options.limit ?? 12,
+      offset: options.offset ?? 0,
+      excludeIds: options.excludeIds,
+    });
 
     return {
       patron_id: studentCode,
       patron_name: patronName,
-      recommendations,
+      recommendations: feed.recommendations,
       generated_at: new Date().toISOString(),
-      model: 'recommendation-engine',
+      model: 'for-you-hybrid-v1',
+      total_candidates: feed.totalCandidates,
+      has_more: feed.hasMore,
     };
+  }
+
+  private async safeLoadPatronEvents(studentCode: string): Promise<PatronBookEvent[]> {
+    try {
+      return await eventRepo().find({
+        where: { studentCode },
+        order: { createdAt: 'DESC' },
+        take: 300,
+      });
+    } catch {
+      return [];
+    }
   }
 
   /** Gửi yêu cầu GET kèm JWT của người dùng tới dịch vụ nội bộ, trả về mảng rỗng nếu lỗi hoặc quá thời gian. */
