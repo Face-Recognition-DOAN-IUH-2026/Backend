@@ -65,7 +65,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     const userContext = {
       userId: user.userId,
       email: user.email,
-      role: user.role,
+      role: 'patron',
       fullName: user.fullName || undefined,
     };
 
@@ -105,7 +105,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       } : undefined,
       toolResults: result.toolResults,
       sessionId: session.id,
-      userRole: user.role,
+      userRole: 'patron',
     });
   } catch (error) {
     console.error('Patron chat error:', error);

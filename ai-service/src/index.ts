@@ -11,7 +11,7 @@ import legacyChatRouter from './routes/chat.legacy';
 import sessionRouter from './routes/session.routes';
 import ragRouter from './routes/rag.routes';
 import { errorHandler, setupProcessErrorHandlers } from '../../shared/error-handler';
-import { createAuth, requireRole } from '../../shared/auth';
+import { createAuth, requireDynamicPermission, requireRole } from '../../shared/auth';
 import { getCollection } from './clients/chromadb';
 import { indexDocuments } from './rag/indexer';
 
@@ -64,7 +64,7 @@ app.get('/ai/health', async (_req, res) => {
 app.use('/ai/chat', auth, legacyChatRouter);
 
 // Role-specific chat routes (NEW: role-isolated tool registries)
-app.use('/ai/patrons/chat', auth, requireRole(['patron']), patronChatRouter);
+app.use('/ai/patrons/chat', auth, requireDynamicPermission('ai_tools', 'create'), patronChatRouter);
 app.use('/ai/staff/chat', auth, requireRole(['admin', 'staff']), staffChatRouter);
 app.use('/ai/admin/chat', auth, requireRole(['admin']), adminChatRouter);
 
@@ -112,7 +112,7 @@ async function start() {
     setupProcessErrorHandlers();
     const server = app.listen(config.port, '0.0.0.0', () => {
       console.log(`AI service running on port ${config.port}`);
-      console.log(`  Patron Chat:   /ai/patrons/chat (requireRole: patron)`);
+      console.log(`  Patron Chat:   /ai/patrons/chat (dynamic: ai_tools.create)`);
       console.log(`  Staff Chat:    /ai/staff/chat (requireRole: admin, staff)`);
       console.log(`  Admin Chat:    /ai/admin/chat (requireRole: admin)`);
       console.log(`  LLM:           ${config.llm.model} @ ${config.llm.baseUrl}`);
