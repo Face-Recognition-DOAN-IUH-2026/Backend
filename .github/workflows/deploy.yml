@@ -115,7 +115,8 @@ jobs:
           username: ${{ secrets.EC2_USER || 'ubuntu' }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: 22
-          timeout: 600s
+          timeout: 60s
+          command_timeout: 20m
           script_stop: true
           script: |
             echo "== 🚀 Bắt đầu cập nhật Backend trên AWS EC2 =="
