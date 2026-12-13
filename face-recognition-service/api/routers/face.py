@@ -12,7 +12,6 @@ from api.dependencies import get_current_user, require_role
 from core.schemas import (
     EnrollmentResult,
     IdentificationResult,
-    LivenessResult,
     ProcessRequest,
     ProcessResult,
     VerificationResult,
@@ -26,7 +25,6 @@ from worker.tasks import (
     delete_user_task,
     enroll_task,
     identify_task,
-    liveness_task,
     process_image_task,
     verify_task,
     batch_enroll_task,
@@ -47,7 +45,7 @@ class ProcessSyncRequest(BaseModel):
     """Request body for synchronous face processing (kiosk flow)."""
     image: str = Field(..., description="Base64-encoded image data")
     camera_id: str = Field(default="unknown", min_length=1)
-    process_type: str = Field(default="face_recognition", pattern="^(face_recognition|liveness_check|verify|identify)$")
+    process_type: str = Field(default="face_recognition", pattern="^(face_recognition|verify|identify)$")
     consent_given: bool = True
     target_user_id: str | None = None
     connection_id: str | None = Field(default=None, description="SSE connection ID for result push")
@@ -140,28 +138,6 @@ async def identify(
     return IdentificationResult(job_id=task.id)
 
 
-@router.post("/liveness", response_model=LivenessResult, status_code=status.HTTP_202_ACCEPTED)
-async def liveness(
-    file: UploadFile = File(...),
-    consent_given: bool = Form(True),
-    current_user: dict = Depends(get_current_user),
-):
-    """Kiểm tra thực thể sống (liveness) bất đồng bộ cho ảnh đầu vào."""
-    if not consent_given:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
-        )
-    if not await cooldown.acquire(f"liveness:{current_user['id']}"):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Cooldown active"
-        )
-    raw = await file.read()
-    validate_image_upload(raw)
-    object_key = await _store_temp_frame(raw)
-    task = liveness_task.delay(object_key=object_key)
-    return LivenessResult(job_id=task.id)
-
-
 @router.post("/process", response_model=ProcessResult, status_code=status.HTTP_202_ACCEPTED)
 async def process_image(
     file: UploadFile = File(...),
@@ -171,12 +147,12 @@ async def process_image(
     target_user_id: str | None = Form(None),
     current_user: dict = Depends(get_current_user),
 ):
-    """Điều phối xử lý ảnh từ camera theo loại tác vụ (nhận diện, liveness, verify)."""
+    """Điều phối xử lý ảnh từ camera theo loại tác vụ (nhận diện, verify, identify)."""
     if not consent_given:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
         )
-    if process_type not in ("face_recognition", "liveness_check", "verify", "identify"):
+    if process_type not in ("face_recognition", "verify", "identify"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid process_type: {process_type}",
@@ -220,7 +196,7 @@ async def process_image_sync(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Consent not given"
         )
-    if request.process_type not in ("face_recognition", "liveness_check", "verify", "identify"):
+    if request.process_type not in ("face_recognition", "verify", "identify"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid process_type: {request.process_type}",
@@ -303,7 +279,6 @@ async def process_image_sync(
             safe_read_image_from_bytes,
             resize_if_necessary,
             extract_embedding_placeholder,
-            run_liveness_analysis,
         )
         from worker.tasks import _get_milvus, _get_user_info
         from infra.config import settings
@@ -320,7 +295,6 @@ async def process_image_sync(
         result = {}
         
         if request.process_type == "face_recognition":
-            # Combined identify + liveness pipeline
             embedding = extract_embedding_placeholder(img)
             milvus = _get_milvus()
             matches = milvus.searchEventually(embedding=embedding, top_k=5)
@@ -342,13 +316,8 @@ async def process_image_sync(
                         "score": match["score"],
                     })
             
-            liveness = run_liveness_analysis(img)
-            
             result = {
                 "matches": enriched_matches,
-                "liveness_score": liveness.get("liveness_score"),
-                "is_live": liveness.get("is_live"),
-                "breakdown": liveness.get("breakdown"),
             }
             
         elif request.process_type == "verify":
@@ -385,14 +354,6 @@ async def process_image_sync(
                         "score": match["score"],
                     })
             result = {"matches": enriched_matches}
-            
-        elif request.process_type == "liveness_check":
-            liveness = run_liveness_analysis(img)
-            result = {
-                "liveness_score": liveness.get("liveness_score"),
-                "is_live": liveness.get("is_live"),
-                "breakdown": liveness.get("breakdown"),
-            }
         
         processing_time_ms = (time.monotonic() - start_time) * 1000
         

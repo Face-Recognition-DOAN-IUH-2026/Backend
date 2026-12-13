@@ -78,25 +78,6 @@ class TestFaceRecognitionAsyncTasks:
         assert "job_id" in result
 
     @pytest.mark.asyncio
-    async def test_fr04_liveness_check_returns_job_id(
-        self, test_client, auth_headers_patron, test_image_bytes, mock_celery_task
-    ):
-        """FR-04: Liveness check returns 202 with job_id"""
-        files = {"file": ("face.jpg", test_image_bytes, "image/jpeg")}
-        data = {"consent_given": True}
-
-        response = await test_client.post(
-            "/face/liveness",
-            files=files,
-            data=data,
-            headers=auth_headers_patron,
-        )
-
-        assert response.status_code == 202
-        result = response.json()
-        assert "job_id" in result
-
-    @pytest.mark.asyncio
     async def test_fr05_poll_task_pending_to_success(self, test_client, auth_headers_admin):
         """FR-05: Poll task PENDING → SUCCESS transition"""
         mock_task = MagicMock()
@@ -373,29 +354,6 @@ class TestTaskPolling:
         response = await test_client.delete(
             "/face/some-user-id",
             headers=auth_headers_admin,
-        )
-
-        assert response.status_code == 202
-        result = response.json()
-        assert "job_id" in result
-
-
-class TestLivenessCheck:
-    """Tests for liveness detection"""
-
-    @pytest.mark.asyncio
-    async def test_liveness_returns_job_id(
-        self, test_client, auth_headers_patron, test_image_bytes, mock_celery_task
-    ):
-        """Liveness check returns 202 with job_id"""
-        files = {"file": ("face.jpg", test_image_bytes, "image/jpeg")}
-        data = {"consent_given": True}
-
-        response = await test_client.post(
-            "/face/liveness",
-            files=files,
-            data=data,
-            headers=auth_headers_patron,
         )
 
         assert response.status_code == 202

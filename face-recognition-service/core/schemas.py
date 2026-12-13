@@ -50,10 +50,6 @@ class IdentificationRequest(BaseModel):
     consent_given: bool = True
 
 
-class LivenessCheckRequest(BaseModel):
-    consent_given: bool = True
-
-
 class EnrollmentResult(BaseModel):
     job_id: str
 
@@ -66,13 +62,9 @@ class IdentificationResult(BaseModel):
     job_id: str
 
 
-class LivenessResult(BaseModel):
-    job_id: str
-
-
 class ProcessRequest(BaseModel):
     camera_id: str = Field(default="unknown", min_length=1)
-    process_type: str = Field(default="face_recognition", pattern="^(face_recognition|liveness_check|verify|identify)$")
+    process_type: str = Field(default="face_recognition", pattern="^(face_recognition|verify|identify)$")
     consent_given: bool = True
     target_user_id: str | None = None
 

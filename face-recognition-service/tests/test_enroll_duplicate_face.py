@@ -54,7 +54,6 @@ def test_enroll_task_allows_when_duplicate_check_commented_out():
         patch.object(tasks, "_get_patron_id_by_user_id", return_value="new-user"),
         patch.object(tasks, "_resolve_image", return_value=(b"raw", np.zeros((10, 10, 3), dtype=np.uint8))),
         patch.object(tasks, "check_face_quality", return_value={"valid": True, "score": 0.95}),
-        patch.object(tasks, "run_liveness_analysis", return_value={"is_live": True, "liveness_score": 0.9}),
         patch.object(tasks, "extract_embedding_placeholder", return_value=_dummy_vec()),
         patch.object(tasks, "_get_milvus", return_value=milvus),
         patch.object(tasks, "_get_storage", return_value=MagicMock()),

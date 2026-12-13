@@ -81,55 +81,13 @@ def test_worker_tasks():
         for worker, tasks in (registered or {}).items():
             all_tasks.extend(tasks)
         face_tasks = [t for t in all_tasks if any(k in t.lower() for k in
-                    ("face", "enroll", "verify", "identify", "process", "liveness", "delete"))]
+                    ("face", "enroll", "verify", "identify", "process", "delete"))]
         log_test("Worker tasks registered", ok, f"-> {len(all_tasks)} tasks, face-related={len(face_tasks)}")
     except Exception as e:
         log_test("Worker tasks registered", False, f"-> {e}")
 
 
-# --- TEST 4: Liveness task (direct Celery) ---
-def test_liveness_direct():
-    try:
-        img = np.zeros((100, 100, 3), dtype=np.uint8)
-        img[:] = (128, 128, 128)
-        cv2.circle(img, (50, 50), 30, (255, 255, 255), -1)
-        _, buf = cv2.imencode(".jpg", img)
-        raw = buf.tobytes()
-
-        # Luu vao Redis db 0 (giong worker doc tu day)
-        r_temp = redis_lib.Redis.from_url(REDIS_TEMP_DB)
-        object_key = f"temp_frames/test_{_uuid.uuid4()}.jpg"
-        r_temp.setex(f"temp_frame:{object_key}", 120, raw)
-
-        # Gui task truc tiep qua Celery
-        task = celery_app.send_task(
-            "worker.tasks.liveness_task",
-            kwargs={"object_key": object_key},
-        )
-
-        task_result = celery_app.AsyncResult(task.id)
-        final_status = None
-        final_result = None
-        for _ in range(30):
-            time.sleep(1)
-            final_status = task_result.status
-            if final_status in ("SUCCESS", "FAILURE"):
-                final_result = task_result.result
-                break
-
-        ok = final_status == "SUCCESS"
-        log_test("Liveness task (direct Celery)", ok, f"-> status={final_status} result={final_result}")
-
-        # Cleanup
-        try:
-            r_temp.delete(f"temp_frame:{object_key}")
-        except Exception:
-            pass
-    except Exception as e:
-        log_test("Liveness task (direct Celery)", False, f"-> {e}")
-
-
-# --- TEST 5: Identify task (direct Celery) ---
+# --- TEST 4: Identify task (direct Celery) ---
 def test_identify_direct():
     try:
         img = np.zeros((100, 100, 3), dtype=np.uint8)
@@ -180,7 +138,6 @@ if __name__ == "__main__":
     test_redis_result_backend()
     test_worker_registered()
     test_worker_tasks()
-    test_liveness_direct()
     test_identify_direct()
 
     print("=" * 60)
