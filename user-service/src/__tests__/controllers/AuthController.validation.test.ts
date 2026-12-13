@@ -46,9 +46,16 @@ describe('AuthController - zod input validation (#24)', () => {
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
-  it('register rejects unknown role values with 400', async () => {
-    await controller.register({ body: { email: 'a@b.com', password: 'password123', role: 'superadmin' } } as any, res);
+  it('register rejects invalid role format with 400', async () => {
+    await controller.register({ body: { email: 'a@b.com', password: 'password123', role: 'bad role!' } } as any, res);
     expect(res.status).toHaveBeenCalledWith(400);
+  });
+
+  it('register forwards custom role slugs like kiosk_borrow to authService', async () => {
+    const { authService } = require('../../services');
+    await controller.register({ body: { email: 'kiosk@iuh.edu.vn', password: 'password123', role: 'kiosk_borrow' } } as any, res);
+    expect(authService.register).toHaveBeenCalledWith(expect.objectContaining({ role: 'kiosk_borrow' }), undefined);
+    expect(res.status).toHaveBeenCalledWith(201);
   });
 
   it('register accepts a valid payload and forwards it', async () => {

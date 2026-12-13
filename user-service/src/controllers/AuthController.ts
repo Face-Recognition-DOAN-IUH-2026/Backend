@@ -7,7 +7,14 @@ const registerSchema = z.object({
   email: z.string().trim().min(1, 'Email is required').email('Invalid email format'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
   full_name: z.string().optional(),
-  role: z.enum(['user', 'admin', 'staff', 'patron']).optional(),
+  role: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2, 'Role must be at least 2 characters')
+    .max(50, 'Role must be at most 50 characters')
+    .regex(/^[a-z0-9][a-z0-9_-]*$/, 'Role must contain only lowercase letters, numbers, "_" or "-"')
+    .optional(),
   student_code: z.string().optional(),
   skip_verification: z.boolean().optional(),
 });
