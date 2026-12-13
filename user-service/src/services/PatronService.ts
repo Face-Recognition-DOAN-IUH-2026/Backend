@@ -48,16 +48,22 @@ export class PatronService {
     };
   }
 
-  /** Tra cứu thông tin độc giả theo mã sinh viên hoặc số thẻ, kèm trạng thái khuôn mặt và hạn thẻ. */
+  /** Tra cứu thông tin độc giả theo mã sinh viên, số thẻ, user_id hoặc email, kèm trạng thái khuôn mặt và hạn thẻ. */
   async lookup(
     studentCode?: string,
     cardNumber?: string,
+    userId?: string,
+    email?: string,
   ): Promise<LookupResultDto> {
     let patron = studentCode
       ? await this.patronRepo.findByStudentCode(studentCode)
       : cardNumber
         ? await this.patronRepo.findByCardNumber(cardNumber)
-        : null;
+        : userId
+          ? await this.patronRepo.findById(userId)
+          : email
+            ? await this.patronRepo.findByEmail(email)
+            : null;
 
     if (!patron) {
       return { exists: false, patron: null, hasFace: false, isExpired: false };
