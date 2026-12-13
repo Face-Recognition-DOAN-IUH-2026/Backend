@@ -27,11 +27,16 @@ router.get('/recommendations/patron/:studentCode', asyncHandler(async (req, res)
   const excludeIds = typeof req.query.excludeIds === 'string' && req.query.excludeIds.trim()
     ? req.query.excludeIds.split(',').map((s) => s.trim()).filter(Boolean)
     : undefined;
-  res.json(await aiService.recommendBooks(req.user!.token || '', req.params.studentCode, {
-    limit: Number.isFinite(limit) ? limit : undefined,
-    offset: Number.isFinite(offset) ? offset : undefined,
-    excludeIds,
-  }));
+  const hasOptions = Number.isFinite(limit) || Number.isFinite(offset) || (excludeIds && excludeIds.length > 0);
+  if (hasOptions) {
+    res.json(await aiService.recommendBooks(req.user!.token || '', req.params.studentCode, {
+      limit: Number.isFinite(limit) ? limit : undefined,
+      offset: Number.isFinite(offset) ? offset : undefined,
+      excludeIds,
+    }));
+    return;
+  }
+  res.json(await aiService.recommendBooks(req.user!.token || '', req.params.studentCode));
 }));
 
 router.post('/recommendations/events', asyncHandler(async (req, res) => {
