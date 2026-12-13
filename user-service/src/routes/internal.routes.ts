@@ -145,7 +145,9 @@ router.get('/patrons/lookup', async (req, res) => {
   try {
     const studentCode = typeof req.query.student_code === 'string' ? req.query.student_code : undefined;
     const cardNumber = typeof req.query.card_number === 'string' ? req.query.card_number : undefined;
-    res.json(await patronService.lookup(studentCode, cardNumber));
+    const userId = typeof req.query.user_id === 'string' ? req.query.user_id : undefined;
+    const email = typeof req.query.email === 'string' ? req.query.email : undefined;
+    res.json(await patronService.lookup(studentCode, cardNumber, userId, email));
   } catch (error: any) {
     res.status(error.statusCode || 500).json({ error: error.message || 'Failed to lookup patron' });
   }

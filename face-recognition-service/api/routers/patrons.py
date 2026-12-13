@@ -170,24 +170,32 @@ async def search_patrons(
 async def lookup_patron(
     student_code: Optional[str] = Query(None),
     card_number: Optional[str] = Query(None),
+    user_id: Optional[str] = Query(None),
+    email: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db_session),
     _auth: None = Depends(require_internal_key_or_staff),
 ):
-    """Tra cứu độc giả theo mã sinh viên hoặc mã thẻ kèm cờ has_face."""
+    """Tra cứu độc giả theo mã sinh viên, mã thẻ, user_id hoặc email kèm cờ has_face."""
+    from urllib.parse import quote
     repo = PatronRepository(db)
     params = {}
     if student_code:
         params["student_code"] = student_code
     elif card_number:
         params["card_number"] = card_number
+    elif user_id:
+        params["user_id"] = user_id
+    elif email:
+        params["email"] = email
     else:
         return {"exists": False, "patron": None, "has_face": False, "is_expired": False}
 
-    result = await _proxy_to_user_service("GET", f"/internal/patrons/lookup?{'&'.join(f'{k}={v}' for k, v in params.items())}")
+    query_str = "&".join(f"{k}={quote(str(v), safe='')}" for k, v in params.items())
+    result = await _proxy_to_user_service("GET", f"/internal/patrons/lookup?{query_str}")
     if result.get("exists"):
         result["patron"] = (await _patron_to_public(result["patron"], db)).model_dump()
-        user_id = uuid.UUID(result["patron"]["id"])
-        result["has_face"] = await repo.get_active_face(user_id) is not None
+        patron_uuid = uuid.UUID(result["patron"]["id"])
+        result["has_face"] = await repo.get_active_face(patron_uuid) is not None
     return result
 
 
