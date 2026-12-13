@@ -55,15 +55,19 @@ export class PatronService {
     userId?: string,
     email?: string,
   ): Promise<LookupResultDto> {
-    let patron = studentCode
-      ? await this.patronRepo.findByStudentCode(studentCode)
-      : cardNumber
-        ? await this.patronRepo.findByCardNumber(cardNumber)
-        : userId
-          ? await this.patronRepo.findById(userId)
-          : email
-            ? await this.patronRepo.findByEmail(email)
-            : null;
+    let patron = null;
+    if (studentCode) {
+      patron = await this.patronRepo.findByStudentCode(studentCode);
+    }
+    if (!patron && cardNumber) {
+      patron = await this.patronRepo.findByCardNumber(cardNumber);
+    }
+    if (!patron && userId) {
+      patron = await this.patronRepo.findById(userId);
+    }
+    if (!patron && email) {
+      patron = await this.patronRepo.findByEmail(email);
+    }
 
     if (!patron) {
       return { exists: false, patron: null, hasFace: false, isExpired: false };
