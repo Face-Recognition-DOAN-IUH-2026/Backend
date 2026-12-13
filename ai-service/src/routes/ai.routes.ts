@@ -22,7 +22,20 @@ const asyncHandler = (
 router.use(auth);
 
 router.get('/recommendations/patron/:studentCode', asyncHandler(async (req, res) => {
-  res.json(await aiService.recommendBooks(req.user!.token || '', req.params.studentCode));
+  const limit = req.query.limit ? Number(req.query.limit) : undefined;
+  const offset = req.query.offset ? Number(req.query.offset) : undefined;
+  const excludeIds = typeof req.query.excludeIds === 'string' && req.query.excludeIds.trim()
+    ? req.query.excludeIds.split(',').map((s) => s.trim()).filter(Boolean)
+    : undefined;
+  res.json(await aiService.recommendBooks(req.user!.token || '', req.params.studentCode, {
+    limit: Number.isFinite(limit) ? limit : undefined,
+    offset: Number.isFinite(offset) ? offset : undefined,
+    excludeIds,
+  }));
+}));
+
+router.post('/recommendations/events', asyncHandler(async (req, res) => {
+  res.status(201).json(await aiService.recordRecommendationEvents(req.body));
 }));
 
 router.get('/tools', asyncHandler(async (req, res) => {

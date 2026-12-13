@@ -4,6 +4,7 @@ import { config } from './config';
 import { AiInsight } from './entities/AiInsight';
 import { AiMemory } from './entities/AiMemory';
 import { AiRun } from './entities/AiRun';
+import { PatronBookEvent } from './entities/PatronBookEvent';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -12,7 +13,7 @@ export const AppDataSource = new DataSource({
   database: config.db.database,
   username: config.db.user,
   password: config.db.password,
-  entities: [AiInsight, AiMemory, AiRun],
+  entities: [AiInsight, AiMemory, AiRun, PatronBookEvent],
   migrations: process.env.TYPEORM_MIGRATION_RUN === 'true' ? ['migrations/*.{ts,js}'] : [],
   synchronize: false,
   logging: process.env.TYPEORM_LOGGING === 'true',
