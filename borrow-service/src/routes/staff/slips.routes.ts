@@ -13,6 +13,7 @@ import { Book } from '../../entities/Book';
 import { BookCopy } from '../../entities/BookCopy';
 import { configService } from '../../services/ConfigService';
 import { SlipService } from '../../services/SlipService';
+import { borrowTrustService } from '../../services/BorrowTrustService';
 import { assessCopyBorrowability, markCopyAsBorrowed } from '../../constants/copy';
 import { patronSummary } from '../../utils/patron';
 import { findCopyByBarcode } from '../../utils/barcode';
@@ -66,6 +67,7 @@ router.post('/slip/confirm', requireDynamicPermission('borrows', 'create'), asyn
         copy_id: z.string().uuid(),
       })).min(1),
       note: z.string().nullable().optional(),
+      extra_confirmed: z.boolean().optional(),
     }).parse(req.body);
 
     const repo = new BorrowRepository();
@@ -127,8 +129,30 @@ router.post('/slip/confirm', requireDynamicPermission('borrows', 'create'), asyn
 
     const activeCount = await repo.countActiveBorrows(body.patron_id);
     const limits = await configService.getBorrowLimits();
-    if (activeCount + bookIds.length > limits.maxBorrowBooks) throw new HttpError(409, `Qua gioi han muon sach (toi da ${limits.maxBorrowBooks} cuon)`);
+    const trustAssessment = await borrowTrustService
+      .assessPatron(body.patron_id, {
+        requestedBooks: bookIds.map((id) => ({ bookId: id })),
+        borrowDays: limits.maxBorrowDays,
+      })
+      .catch(() => null);
+
+    const effectiveMaxBooks = trustAssessment ? trustAssessment.recommended_max_books : limits.maxBorrowBooks;
+    if (activeCount + bookIds.length > effectiveMaxBooks) {
+      throw new HttpError(
+        409,
+        trustAssessment && effectiveMaxBooks < limits.maxBorrowBooks
+          ? `Điểm uy tín hiện tại (${trustAssessment.trust_score}/100 - ${trustAssessment.trust_label}) chỉ cho phép mượn tối đa ${effectiveMaxBooks} cuốn cùng lúc.`
+          : `Qua gioi han muon sach (toi da ${effectiveMaxBooks} cuon)`,
+      );
+    }
     if (bookIds.length > limits.maxBorrowBooksPerSlip) throw new HttpError(409, `Moi phieu muon toi da ${limits.maxBorrowBooksPerSlip} cuon`);
+    const isStaffConfirm = req.user?.role === 'admin' || req.user?.role === 'staff';
+    if (isStaffConfirm && trustAssessment?.requires_extra_confirmation && !body.extra_confirmed) {
+      throw new HttpError(
+        409,
+        `Độc giả đang ở mức Cảnh báo cao (${trustAssessment.trust_score}/100). Vui lòng xác nhận đã nhắc nhở độc giả trước khi lập phiếu.`,
+      );
+    }
 
     const { slip, records } = await repo.createSlip(body.patron_id, bookIds, copyIds, shelfLocations, req.user?.id, req.user?.email, body.note);
 
@@ -179,6 +203,7 @@ router.post('/slip/create', requireDynamicPermission('borrows', 'create'), async
         isbn: z.string().optional(),
       })).min(1),
       note: z.string().nullable().optional(),
+      extra_confirmed: z.boolean().optional(),
     }).parse(req.body);
 
     if (await isKioskBorrowRequest(req)) {
@@ -250,8 +275,30 @@ router.post('/slip/create', requireDynamicPermission('borrows', 'create'), async
 
     const activeCount = await repo.countActiveBorrows(body.patron_id);
     const limits = await configService.getBorrowLimits();
-    if (activeCount + bookIds.length > limits.maxBorrowBooks) throw new HttpError(409, `Qua gioi han muon sach (toi da ${limits.maxBorrowBooks} cuon)`);
+    const trustAssessment = await borrowTrustService
+      .assessPatron(body.patron_id, {
+        requestedBooks: bookIds.map((id) => ({ bookId: id })),
+        borrowDays: limits.maxBorrowDays,
+      })
+      .catch(() => null);
+
+    const effectiveMaxBooks = trustAssessment ? trustAssessment.recommended_max_books : limits.maxBorrowBooks;
+    if (activeCount + bookIds.length > effectiveMaxBooks) {
+      throw new HttpError(
+        409,
+        trustAssessment && effectiveMaxBooks < limits.maxBorrowBooks
+          ? `Điểm uy tín hiện tại (${trustAssessment.trust_score}/100 - ${trustAssessment.trust_label}) chỉ cho phép mượn tối đa ${effectiveMaxBooks} cuốn cùng lúc.`
+          : `Qua gioi han muon sach (toi da ${effectiveMaxBooks} cuon)`,
+      );
+    }
     if (bookIds.length > limits.maxBorrowBooksPerSlip) throw new HttpError(409, `Moi phieu muon toi da ${limits.maxBorrowBooksPerSlip} cuon`);
+    const isStaffConfirm = req.user?.role === 'admin' || req.user?.role === 'staff';
+    if (isStaffConfirm && trustAssessment?.requires_extra_confirmation && !body.extra_confirmed) {
+      throw new HttpError(
+        409,
+        `Độc giả đang ở mức Cảnh báo cao (${trustAssessment.trust_score}/100). Vui lòng xác nhận đã nhắc nhở độc giả trước khi lập phiếu.`,
+      );
+    }
 
     const validCopyIds = copyIds.filter((id): id is string => id !== null);
     const allCopies = validCopyIds.length > 0 ? await repo.copies.find({ where: { id: In(validCopyIds) } }) : [];

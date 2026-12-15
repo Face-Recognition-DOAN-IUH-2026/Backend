@@ -6,6 +6,7 @@ import { getPatronAccessStatus, getPatronRawAccessStatus } from '../clients/Acce
 import { config } from '../config';
 import { lookupPatronByStudentCode, lookupPatronsByIds } from '../clients/UserServiceClient';
 import { serializeBorrowRecord } from '../services/serializers';
+import { borrowTrustService } from '../services/BorrowTrustService';
 import { patronSummary } from '../utils/patron';
 import slipsRouter from './staff/slips.routes';
 import returnRouter from './staff/return.routes';
@@ -92,7 +93,10 @@ router.get(['/patrons/:student_code/active', '/staff/patrons/:student_code/activ
     const patron = patronSummary(raw);
     const accessStatus = await getPatronRawAccessStatus(patron.id);
     const repo = new BorrowRepository();
-    const records = await repo.getActiveBorrowsByPatron(patron.id);
+    const [records, trustAssessment] = await Promise.all([
+      repo.getActiveBorrowsByPatron(patron.id),
+      borrowTrustService.assessPatron(patron.id).catch(() => null),
+    ]);
     const now = Date.now();
     res.json({
       patron,
@@ -100,6 +104,7 @@ router.get(['/patrons/:student_code/active', '/staff/patrons/:student_code/activ
       records: records.map(serializeBorrowRecord),
       total: records.length,
       overdue_count: records.filter((record) => record.dueAt.getTime() < now).length,
+      ...(trustAssessment ? { trust_assessment: trustAssessment } : {}),
     });
   } catch (error) {
     next(error);
@@ -117,6 +122,16 @@ router.get('/patrons/:student_code/history', requireDynamicPermission('borrows',
     const patron = patronSummary(raw);
     const records = await new BorrowRepository().getBorrowsByPatron(patron.id, req.query.status_filter as string | undefined);
     res.json(records.map(serializeBorrowRecord));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /patrons/id/:patron_id/trust
+router.get('/patrons/id/:patron_id/trust', requireDynamicPermission('borrows', 'read'), async (req, res, next) => {
+  try {
+    const assessment = await borrowTrustService.assessPatron(req.params.patron_id);
+    res.json(assessment);
   } catch (error) {
     next(error);
   }

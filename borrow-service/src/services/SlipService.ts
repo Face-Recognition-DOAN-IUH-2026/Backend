@@ -12,7 +12,9 @@ import { assessCopyBorrowability, markCopyAsBorrowed } from '../constants/copy';
 import { findCopyByBarcode, nearestCopyBarcodes, sanitizeBarcode } from '../utils/barcode';
 import { convertIsbnFormat } from '../utils/isbn';
 import { patronSummary } from '../utils/patron';
-
+import { borrowTrustService } from './BorrowTrustService';
+
+
 // Label printers may pad the copy sequence differently than the DB (e.g. LIB-<isbn>-0001 vs LIB-<isbn>-001).
 // findCopyByBarcode (utils/barcode) retries with the canonical 3-digit sequence.
 
@@ -213,8 +215,25 @@ export class SlipService {
     const activeCount = await this.repo.countActiveBorrows(patronId);
     const validItems = results.filter((r) => r.can_borrow).length;
     const limits = await configService.getBorrowLimits();
-    if (activeCount + validItems > limits.maxBorrowBooks) {
-      errors.push(`Qua gioi han muon sach (toi da ${limits.maxBorrowBooks} cuon)`);
+    const requestedBooksContext = results
+      .filter((r) => r.can_borrow && r.book)
+      .map((r) => ({
+        bookId: r.book!.id,
+        availableCopies: r.book!.available_copies,
+        totalCopies: r.book!.total_copies,
+        categories: r.book!.categories ?? null,
+      }));
+    const trustAssessment = await borrowTrustService
+      .assessPatron(patronId, { requestedBooks: requestedBooksContext, borrowDays: limits.maxBorrowDays })
+      .catch(() => null);
+    const effectiveMaxBooks = trustAssessment ? trustAssessment.recommended_max_books : limits.maxBorrowBooks;
+
+    if (activeCount + validItems > effectiveMaxBooks) {
+      errors.push(
+        trustAssessment && effectiveMaxBooks < limits.maxBorrowBooks
+          ? `Điểm uy tín hiện tại (${trustAssessment.trust_score}/100 - ${trustAssessment.trust_label}) chỉ cho phép mượn tối đa ${effectiveMaxBooks} cuốn cùng lúc`
+          : `Qua gioi han muon sach (toi da ${effectiveMaxBooks} cuon)`,
+      );
     }
     if (validItems > limits.maxBorrowBooksPerSlip) {
       errors.push(`Moi phieu muon toi da ${limits.maxBorrowBooksPerSlip} cuon`);
@@ -227,6 +246,7 @@ export class SlipService {
       errors,
       total_items: results.length,
       available_items: validItems,
+      ...(trustAssessment ? { trust_assessment: trustAssessment } : {}),
     };
   }
 

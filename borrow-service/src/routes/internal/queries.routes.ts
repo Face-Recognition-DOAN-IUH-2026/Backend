@@ -3,6 +3,7 @@ import { IsNull } from 'typeorm';
 import { AppDataSource } from '../../data-source';
 import { BorrowRecord } from '../../entities/BorrowRecord';
 import { BorrowRepository } from '../../repositories/BorrowRepository';
+import { borrowTrustService } from '../../services/BorrowTrustService';
 import { lookupPatronByStudentCode, lookupPatronById } from '../../clients/UserServiceClient';
 
 const router = Router();
@@ -57,20 +58,30 @@ router.get('/due-soon', async (req: Request, res: Response) => {
       .orderBy('record.dueAt', 'ASC')
       .getMany();
 
-    const serialized = dueSoon.map(r => ({
-      id: r.id,
-      patron_id: r.patronId,
-      book_id: r.bookId,
-      borrow_at: r.borrowAt,
-      due_at: r.dueAt,
-      status: r.status,
-      book: r.book ? {
-        id: r.book.id,
-        title: r.book.title,
-        author: r.book.author,
-        isbn: r.book.isbn,
-      } : undefined,
-    }));
+    const trustMap = await borrowTrustService
+      .assessBulk(dueSoon.map((r) => r.patronId))
+      .catch(() => ({} as Record<string, any>));
+
+    const serialized = dueSoon.map(r => {
+      const trust = trustMap[r.patronId];
+      return {
+        id: r.id,
+        patron_id: r.patronId,
+        book_id: r.bookId,
+        borrow_at: r.borrowAt,
+        due_at: r.dueAt,
+        status: r.status,
+        trust_score: trust?.trust_score,
+        trust_level: trust?.trust_level,
+        reminder_days_before: trust?.reminder_days_before,
+        book: r.book ? {
+          id: r.book.id,
+          title: r.book.title,
+          author: r.book.author,
+          isbn: r.book.isbn,
+        } : undefined,
+      };
+    });
 
     res.json(serialized);
   } catch (error) {

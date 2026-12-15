@@ -19,6 +19,7 @@ import { BorrowRecord } from '../entities/BorrowRecord';
 import { configService } from '../services/ConfigService';
 import { assessCopyBorrowability, markCopyAsBorrowed } from '../constants/copy';
 import { patronIdFrom, patronSummary } from '../utils/patron';
+import { borrowTrustService } from '../services/BorrowTrustService';
 
 const router = Router();
 
@@ -27,10 +28,19 @@ router.get('/config', async (_req, res, next) => {
   try {
     const limits = await configService.getBorrowLimits();
     const fineConfig = await configService.getFineConfig().catch(() => null);
+    const trustConfig = await configService.getTrustConfig().catch(() => null);
     res.json({
       max_borrow_books: limits.maxBorrowBooks,
       max_borrow_books_per_slip: limits.maxBorrowBooksPerSlip,
       max_borrow_days: limits.maxBorrowDays,
+      trust: trustConfig ? {
+        enabled: trustConfig.enabled,
+        good_threshold: trustConfig.goodThreshold,
+        warning_threshold: trustConfig.warningThreshold,
+        warning_max_books: trustConfig.warningMaxBooks,
+        restricted_max_books: trustConfig.restrictedMaxBooks,
+        early_reminder_days: trustConfig.earlyReminderDays,
+      } : undefined,
       fine: fineConfig ? {
         fine_brackets: fineConfig.fineBrackets,
         fine_per_day: fineConfig.finePerDay,
@@ -46,6 +56,17 @@ router.get('/config', async (_req, res, next) => {
 });
 
 router.use(auth);
+
+// GET /my-trust — Authenticated patron can view their own trust score & meter
+router.get('/my-trust', async (req: AuthRequest, res, next) => {
+  try {
+    const patronId = patronIdFrom(req.user);
+    const assessment = await borrowTrustService.assessPatron(patronId);
+    res.json(assessment);
+  } catch (error) {
+    next(error);
+  }
+});
 
 // GET /copies/quick-search — Tìm kiếm nhanh bản sao khi quét mã vạch thất bại
 // Hỗ trợ LIKE/ILIKE mờ trên mã vạch, ISBN, tên sách, tác giả.
