@@ -6,6 +6,7 @@ import { AchievementNotification } from '../entities/AchievementNotification';
 import { AchievementUnlock } from '../entities/AchievementUnlock';
 import { UserAchievement } from '../entities/UserAchievement';
 import { BorrowRecord } from '../entities/BorrowRecord';
+import { Book } from '../entities/Book';
 import { borrowTrustService } from '../services/BorrowTrustService';
 import { HttpError } from '../../../shared/error-handler';
 import { computeNudgeScore, computeRecommendedAction } from './NudgeEngine';
@@ -225,6 +226,29 @@ export class AchievementService {
 
     const firstTarget = [...(def.tiers || [])].sort((a, b) => a.target - b.target)[0]?.target ?? 1;
 
+    const meta = ua?.metadata || {};
+    const completedGenres: string[] | undefined =
+      def.code === 'GENRE_EXPLORER' && Array.isArray(meta.unique_genres)
+        ? meta.unique_genres
+        : undefined;
+    const completedDates: string[] | undefined =
+      def.code === 'NIGHT_READER' && Array.isArray(meta.evening_dates)
+        ? meta.evening_dates
+        : undefined;
+
+    let completedBooks: Array<{ id: string; title: string; categories: string | null }> | undefined;
+    if (def.code === 'KNOWLEDGE_BOOKWORM' && Array.isArray(meta.unique_book_ids) && meta.unique_book_ids.length > 0) {
+      const books = await AppDataSource.getRepository(Book).find({
+        where: { id: In(meta.unique_book_ids) },
+        select: ['id', 'title', 'categories'],
+      });
+      const bookMap = new Map(books.map((b) => [b.id, b]));
+      completedBooks = meta.unique_book_ids
+        .map((bid: string) => bookMap.get(bid))
+        .filter((b: Book | undefined): b is Book => Boolean(b))
+        .map((b: Book) => ({ id: b.id, title: b.title, categories: b.categories ?? null }));
+    }
+
     return {
       code: def.code,
       group: def.groupName,
@@ -243,10 +267,17 @@ export class AchievementService {
           : (ua?.status ?? 'LOCKED'),
       streakCount: ua?.streakCount ?? 0,
       bestStreak: ua?.bestStreak ?? 0,
+      isShowcased: ua?.isShowcased ?? false,
+      showcaseOrder: ua?.showcaseOrder ?? null,
       lastQualifiedAt: ua?.lastQualifiedAt ?? null,
       unlockedAt: ua?.unlockedAt ?? null,
       riskSince: ua?.riskSince ?? null,
       recoveredAt: ua?.recoveredAt ?? null,
+      progressDetails: {
+        ...(completedGenres ? { completedGenres } : {}),
+        ...(completedBooks ? { completedBooks } : {}),
+        ...(completedDates ? { completedDates } : {}),
+      },
       unlockHistory: unlocks,
       recentEvents: events,
       assets: this.buildAssetRefs(def.code, ua?.currentTier ?? null),
