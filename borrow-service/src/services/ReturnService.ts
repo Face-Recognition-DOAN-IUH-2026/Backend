@@ -10,6 +10,7 @@ import { publishFineIncurred } from '../utils/fineEvents';
 import { configService } from './ConfigService';
 import { PaymentFinalization } from '../utils/fineCalculator';
 import { patronSummary } from '../utils/patron';
+import { enqueueAchievementOutbox } from '../achievements/AchievementOutboxService';
 
 /** Chuẩn hóa mã sách hoặc ISBN bằng cách bỏ khoảng trắng, dấu gạch nối và phần thập phân thừa. */
 function normalizeBookCode(value: string) {
@@ -73,6 +74,28 @@ export class ReturnService {
     }
   }
 
+  private async enqueueReturnAchievement(record: any, book?: any) {
+    try {
+      if (!record?.id || !record?.patronId) return;
+      await enqueueAchievementOutbox(`BOOK_RETURNED:${record.id}`, 'BOOK_RETURNED', {
+        eventId: `BOOK_RETURNED:${record.id}`,
+        userId: record.patronId,
+        borrowRecordId: record.id,
+        bookId: record.bookId,
+        categories: book?.categories || record.book?.categories || null,
+        status: record.status || 'returned',
+        borrowAt: (record.borrowAt ? new Date(record.borrowAt) : new Date()).toISOString(),
+        dueAt: (record.dueAt ? new Date(record.dueAt) : new Date()).toISOString(),
+        returnAt: (record.returnAt ? new Date(record.returnAt) : new Date()).toISOString(),
+        returnCondition: record.returnCondition || null,
+        fineAmount: Number(record.fineAmount || 0),
+        damageFee: Number(record.damageFee || 0),
+      });
+    } catch (err: any) {
+      console.warn('[ReturnService] enqueueReturnAchievement failed:', err?.message);
+    }
+  }
+
   /** Thủ thư nhận trả một cuốn sách theo mã vạch bản sao, cập nhật tình trạng bản sao, phát sự kiện và khóa thẻ nếu quá hạn nặng. */
   async returnByBarcode(
     barcode: string,
@@ -114,6 +137,7 @@ export class ReturnService {
         : {}),
     });
     publishFineIncurred(record);
+    await this.enqueueReturnAchievement(record, copy?.book);
     await this.maybeSuspendCard(record);
 
     return serializeBorrowRecord(record);
@@ -173,6 +197,7 @@ export class ReturnService {
       total: recordTotal(record),
     });
     publishFineIncurred(record);
+    await this.enqueueReturnAchievement(record, copy?.book);
     await this.maybeSuspendCard(record);
 
     return serializeBorrowRecord(record);
@@ -310,6 +335,7 @@ export class ReturnService {
         : {}),
     });
     publishFineIncurred(record);
+    await this.enqueueReturnAchievement(record, copy?.book);
     await this.maybeSuspendCard(record);
 
     return serializeBorrowRecord(record);
