@@ -33,6 +33,15 @@ export interface BorrowLimits {
   maxRenewals: number;
 }
 
+export interface TrustConfig {
+  enabled: boolean;
+  goodThreshold: number;
+  warningThreshold: number;
+  warningMaxBooks: number;
+  restrictedMaxBooks: number;
+  earlyReminderDays: number;
+}
+
 export interface FineConfig {
   fineBrackets: FineBracket[];
   finePerDay: number;
@@ -49,16 +58,29 @@ const DEFAULT_FINE_LOCK_THRESHOLD_DAYS = 30;
 
 let cachedBorrowLimits: BorrowLimits | null = null;
 let cachedFineConfig: FineConfig | null = null;
+let cachedTrustConfig: TrustConfig | null = null;
 let lastBorrowCacheTime = 0;
 let lastFineCacheTime = 0;
+let lastTrustCacheTime = 0;
 const CACHE_TTL_MS = 60 * 1000; // 1 minute
+
+const DEFAULT_TRUST_CONFIG: TrustConfig = {
+  enabled: true,
+  goodThreshold: 70,
+  warningThreshold: 40,
+  warningMaxBooks: 2,
+  restrictedMaxBooks: 1,
+  earlyReminderDays: 3,
+};
 
 /** Xóa cache cấu hình mượn và cấu hình phạt trong bộ nhớ để lần đọc tiếp theo tải lại từ cơ sở dữ liệu. */
 export function invalidateConfigCache() {
   cachedBorrowLimits = null;
   cachedFineConfig = null;
+  cachedTrustConfig = null;
   lastBorrowCacheTime = 0;
   lastFineCacheTime = 0;
+  lastTrustCacheTime = 0;
 }
 
 /** Khử trùng danh sách cấu hình theo cặp (category, configKey), giữ lại bản ghi cập nhật mới nhất. */
@@ -253,6 +275,63 @@ export class ConfigService {
         fallbackBookPrice: DEFAULT_FALLBACK_BOOK_PRICE,
         fineLockThresholdDays: DEFAULT_FINE_LOCK_THRESHOLD_DAYS,
       };
+    }
+  }
+
+  /** Lấy cấu hình Điểm Uy Tín & nhắc hạn sớm từ cache hoặc DB. */
+  async getTrustConfig(): Promise<TrustConfig> {
+    const now = Date.now();
+    if (cachedTrustConfig && now - lastTrustCacheTime < CACHE_TTL_MS) {
+      return cachedTrustConfig;
+    }
+
+    try {
+      const configs = await repo().find({ where: { category: 'borrow' } });
+      const map: Record<string, any> = {};
+      for (const c of configs) {
+        map[c.configKey] = c.configValue;
+      }
+
+      const enabledRaw = map['trust_score_enabled'];
+      const enabled =
+        enabledRaw === undefined
+          ? DEFAULT_TRUST_CONFIG.enabled
+          : String(enabledRaw).toLowerCase() !== 'false' && enabledRaw !== false;
+
+      const goodThreshold =
+        map['trust_good_threshold'] !== undefined
+          ? Number(map['trust_good_threshold'])
+          : DEFAULT_TRUST_CONFIG.goodThreshold;
+      const warningThreshold =
+        map['trust_warning_threshold'] !== undefined
+          ? Number(map['trust_warning_threshold'])
+          : DEFAULT_TRUST_CONFIG.warningThreshold;
+      const warningMaxBooks =
+        map['trust_warning_max_books'] !== undefined
+          ? Number(map['trust_warning_max_books'])
+          : DEFAULT_TRUST_CONFIG.warningMaxBooks;
+      const restrictedMaxBooks =
+        map['trust_restricted_max_books'] !== undefined
+          ? Number(map['trust_restricted_max_books'])
+          : DEFAULT_TRUST_CONFIG.restrictedMaxBooks;
+      const earlyReminderDays =
+        map['trust_early_reminder_days'] !== undefined
+          ? Number(map['trust_early_reminder_days'])
+          : DEFAULT_TRUST_CONFIG.earlyReminderDays;
+
+      cachedTrustConfig = {
+        enabled,
+        goodThreshold: Number.isFinite(goodThreshold) ? goodThreshold : DEFAULT_TRUST_CONFIG.goodThreshold,
+        warningThreshold: Number.isFinite(warningThreshold) ? warningThreshold : DEFAULT_TRUST_CONFIG.warningThreshold,
+        warningMaxBooks: Number.isFinite(warningMaxBooks) && warningMaxBooks >= 1 ? warningMaxBooks : DEFAULT_TRUST_CONFIG.warningMaxBooks,
+        restrictedMaxBooks: Number.isFinite(restrictedMaxBooks) && restrictedMaxBooks >= 1 ? restrictedMaxBooks : DEFAULT_TRUST_CONFIG.restrictedMaxBooks,
+        earlyReminderDays: Number.isFinite(earlyReminderDays) && earlyReminderDays >= 1 ? earlyReminderDays : DEFAULT_TRUST_CONFIG.earlyReminderDays,
+      };
+      lastTrustCacheTime = now;
+      return cachedTrustConfig;
+    } catch (err: any) {
+      console.warn('[ConfigService] Failed to read trust config from DB, falling back to defaults:', err.message);
+      return { ...DEFAULT_TRUST_CONFIG };
     }
   }
 

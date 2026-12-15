@@ -69,12 +69,12 @@ describe('checkDueSoonBorrows', () => {
     expect(call.body).toContain('Bạn');
   });
 
-  it('should default days_before to 1 when not provided', async () => {
+  it('should query early reminder window (3 days) by default when not provided', async () => {
     mockBorrowClient.getDueSoonBorrows = jest.fn().mockResolvedValue([]);
 
     await checkDueSoonBorrows({});
 
-    expect(mockBorrowClient.getDueSoonBorrows).toHaveBeenCalledWith(1);
+    expect(mockBorrowClient.getDueSoonBorrows).toHaveBeenCalledWith(3);
   });
 
   it('should handle null/undefined config gracefully', async () => {
@@ -82,6 +82,29 @@ describe('checkDueSoonBorrows', () => {
 
     await checkDueSoonBorrows(null as any);
 
-    expect(mockBorrowClient.getDueSoonBorrows).toHaveBeenCalledWith(1);
+    expect(mockBorrowClient.getDueSoonBorrows).toHaveBeenCalledWith(3);
+  });
+
+  it('sends early reminders (3 days) only for patrons whose trust reminder window >= daysLeft', async () => {
+    const mockRecords = [
+      { id: 'r1', patron_id: 'p_warn', book_id: 'b1', due_at: new Date(Date.now() + 3 * 86400000).toISOString(), reminder_days_before: 3, book: { title: 'Book Warn' } },
+      { id: 'r2', patron_id: 'p_good', book_id: 'b2', due_at: new Date(Date.now() + 3 * 86400000).toISOString(), reminder_days_before: 1, book: { title: 'Book Good' } },
+    ];
+    mockBorrowClient.getDueSoonBorrows = jest.fn().mockResolvedValue(mockRecords);
+    mockUserClient.getUsers = jest.fn().mockResolvedValue({
+      p_warn: { fullName: 'Warn User' },
+      p_good: { fullName: 'Good User' },
+    });
+
+    const result = await checkDueSoonBorrows({});
+
+    expect(result.checked).toBe(2);
+    expect(result.notified).toBe(1);
+    expect(mockNotificationClient.createBulkNotifications).toHaveBeenCalledWith([
+      expect.objectContaining({
+        userId: 'p_warn',
+        title: 'Nhắc nhở sớm: Sách sắp đến hạn trả',
+      }),
+    ]);
   });
 });
