@@ -142,7 +142,7 @@ describe('computePatronTrustScore', () => {
     const borrowingInDec = computePatronTrustScore({
       records: [],
       limits: baseLimits,
-      trustConfig: baseTrustConfig,
+      trustConfig: { ...baseTrustConfig, peakMonths: [12] },
       requestedBooks: [
         { bookId: 'b1', categories: 'Giáo trình Công nghệ phần mềm', availableCopies: 1, totalCopies: 5 },
         { bookId: 'b2', categories: 'Tham khảo', availableCopies: 4, totalCopies: 5 },

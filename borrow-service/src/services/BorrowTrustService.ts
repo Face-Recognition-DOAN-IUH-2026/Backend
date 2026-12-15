@@ -58,7 +58,6 @@ export interface TrustComputeInput {
   now?: Date;
 }
 
-const PEAK_MONTHS = new Set([5, 6, 11, 12]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function decayMultiplier(eventDate: Date, now: Date): number {
@@ -136,7 +135,7 @@ export function computePatronTrustScore(input: TrustComputeInput): PatronTrustAs
       code: 'on_time_returns',
       label: 'Lịch sử trả đúng hạn',
       delta: capped,
-      detail: `${returned.length - lateReturned}/${returned.length} lượt trả đúng hạn (+${capped}đ)`,
+      detail: `${returned.length - lateReturned}/${returned.length} lượt trả đúng hạn`,
     });
   }
 
@@ -191,11 +190,11 @@ export function computePatronTrustScore(input: TrustComputeInput): PatronTrustAs
       code: 'current_due_soon',
       label: 'Có sách sắp đến hạn',
       delta: 0,
-      detail: `${dueSoonBorrows} cuốn sắp đến hạn trong 48 giờ tới (tự động nhắc sớm, không trừ điểm)`,
+      detail: `${dueSoonBorrows} cuốn sắp đến hạn trong 48 giờ tới`,
     });
   }
 
-  // Ngữ cảnh lượt mượn (không trừ điểm uy tín, chỉ kích hoạt nhắc hạn sớm khi có giao dịch mượn)
+  // Ngữ cảnh lượt mượn (chỉ kích hoạt nhắc hạn sớm khi có giao dịch mượn, không trừ điểm)
   const requestedCount = input.requestedBooks?.length ?? 0;
   const hasBorrowContext = active.length > 0 || requestedCount > 0;
 
@@ -209,23 +208,24 @@ export function computePatronTrustScore(input: TrustComputeInput): PatronTrustAs
   if (hasScarceOrHotBook) {
     factors.push({
       code: 'scarce_or_textbook',
-      label: 'Tài liệu khan hiếm / giáo trình',
+      label: 'Tài liệu có nhu cầu cao',
       delta: 0,
-      detail: 'Sách giáo trình hoặc còn ít bản trống — ưu tiên nhắc hạn sớm, không trừ điểm',
+      detail: 'Hệ thống sẽ nhắc lịch trả sớm hơn để hỗ trợ bạn tránh quên hạn.',
     });
   }
 
   const month = now.getMonth() + 1;
-  const isPeakWithBorrow = PEAK_MONTHS.has(month) && hasBorrowContext;
+  const configuredPeakMonths = new Set(trustConfig.peakMonths || []);
+  const isPeakWithBorrow = configuredPeakMonths.has(month) && hasBorrowContext;
   const isShortTerm = input.borrowDays !== undefined && input.borrowDays <= 7 && hasBorrowContext;
   if (isPeakWithBorrow || isShortTerm) {
     factors.push({
       code: 'peak_or_short_term',
-      label: isPeakWithBorrow ? 'Mùa cao điểm thư viện' : 'Kỳ hạn mượn ngắn',
+      label: isPeakWithBorrow ? 'Giai đoạn mượn cao điểm' : 'Kỳ hạn mượn ngắn',
       delta: 0,
       detail: isPeakWithBorrow
-        ? `Tháng ${month} cao điểm ôn thi — tự động nhắc hạn sớm giúp tránh quên, không trừ điểm`
-        : `Thời hạn mượn ngắn (${input.borrowDays} ngày) — tự động nhắc hạn sớm, không trừ điểm`,
+        ? 'Hệ thống sẽ nhắc lịch trả sớm hơn để hỗ trợ bạn tránh quên hạn.'
+        : `Thời hạn mượn ngắn (${input.borrowDays} ngày) — hệ thống sẽ nhắc lịch trả sớm hơn.`,
     });
   }
 

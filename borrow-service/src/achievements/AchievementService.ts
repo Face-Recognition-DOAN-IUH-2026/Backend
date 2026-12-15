@@ -5,10 +5,11 @@ import { AchievementEvent } from '../entities/AchievementEvent';
 import { AchievementNotification } from '../entities/AchievementNotification';
 import { AchievementUnlock } from '../entities/AchievementUnlock';
 import { UserAchievement } from '../entities/UserAchievement';
+import { BorrowRecord } from '../entities/BorrowRecord';
 import { borrowTrustService } from '../services/BorrowTrustService';
 import { HttpError } from '../../../shared/error-handler';
 import { computeNudgeScore, computeRecommendedAction } from './NudgeEngine';
-import { processNightReadingSessionEvent } from './AchievementProcessor';
+import { processBookReturnedEvent, processNightReadingSessionEvent } from './AchievementProcessor';
 
 export class AchievementService {
   private buildAssetRefs(code: string, tier: string | null) {
@@ -21,8 +22,39 @@ export class AchievementService {
     };
   }
 
+  /** Đồng bộ 1 lần lịch sử mượn/trả cũ từ borrow_records khi người dùng lần đầu mở Thành tựu. */
+  private async ensureBackfilled(userId: string): Promise<void> {
+    const uaCount = await AppDataSource.getRepository(UserAchievement).count({ where: { userId } });
+    if (uaCount > 0) return;
+
+    const returnedRecords = await AppDataSource.getRepository(BorrowRecord).find({
+      where: { patronId: userId, status: 'returned' as any },
+      relations: { book: true },
+      order: { returnAt: 'ASC', borrowAt: 'ASC' },
+      take: 200,
+    });
+
+    for (const r of returnedRecords) {
+      await processBookReturnedEvent({
+        eventId: `BACKFILL:${r.id}`,
+        userId,
+        borrowRecordId: r.id,
+        bookId: r.bookId,
+        categories: r.book?.categories || null,
+        status: r.status,
+        borrowAt: (r.borrowAt ? new Date(r.borrowAt) : new Date()).toISOString(),
+        dueAt: (r.dueAt ? new Date(r.dueAt) : new Date()).toISOString(),
+        returnAt: (r.returnAt ? new Date(r.returnAt) : new Date()).toISOString(),
+        returnCondition: r.returnCondition || null,
+        fineAmount: Number(r.fineAmount || 0),
+        damageFee: Number(r.damageFee || 0),
+      });
+    }
+  }
+
   /** Lấy tổng quan thành tựu, Featured Badge, NudgeScore, Priority Override và thông báo mới mở khóa. */
   async getOverview(userId: string) {
+    await this.ensureBackfilled(userId);
     const defRepo = AppDataSource.getRepository(AchievementDefinition);
     const uaRepo = AppDataSource.getRepository(UserAchievement);
     const notifRepo = AppDataSource.getRepository(AchievementNotification);

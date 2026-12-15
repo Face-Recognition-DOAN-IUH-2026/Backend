@@ -40,6 +40,7 @@ export interface TrustConfig {
   warningMaxBooks: number;
   restrictedMaxBooks: number;
   earlyReminderDays: number;
+  peakMonths?: number[];
 }
 
 export interface FineConfig {
@@ -319,6 +320,24 @@ export class ConfigService {
           ? Number(map['trust_early_reminder_days'])
           : DEFAULT_TRUST_CONFIG.earlyReminderDays;
 
+      let peakMonths: number[] = [];
+      const rawPeak = map['trust_peak_months'];
+      if (Array.isArray(rawPeak)) {
+        peakMonths = rawPeak.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 12);
+      } else if (typeof rawPeak === 'string' && rawPeak.trim()) {
+        try {
+          const parsed = JSON.parse(rawPeak);
+          if (Array.isArray(parsed)) {
+            peakMonths = parsed.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 12);
+          }
+        } catch {
+          peakMonths = rawPeak
+            .split(',')
+            .map((s) => Number(s.trim()))
+            .filter((n) => Number.isInteger(n) && n >= 1 && n <= 12);
+        }
+      }
+
       cachedTrustConfig = {
         enabled,
         goodThreshold: Number.isFinite(goodThreshold) ? goodThreshold : DEFAULT_TRUST_CONFIG.goodThreshold,
@@ -326,6 +345,7 @@ export class ConfigService {
         warningMaxBooks: Number.isFinite(warningMaxBooks) && warningMaxBooks >= 1 ? warningMaxBooks : DEFAULT_TRUST_CONFIG.warningMaxBooks,
         restrictedMaxBooks: Number.isFinite(restrictedMaxBooks) && restrictedMaxBooks >= 1 ? restrictedMaxBooks : DEFAULT_TRUST_CONFIG.restrictedMaxBooks,
         earlyReminderDays: Number.isFinite(earlyReminderDays) && earlyReminderDays >= 1 ? earlyReminderDays : DEFAULT_TRUST_CONFIG.earlyReminderDays,
+        peakMonths,
       };
       lastTrustCacheTime = now;
       return cachedTrustConfig;

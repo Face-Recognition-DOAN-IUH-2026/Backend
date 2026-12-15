@@ -56,7 +56,7 @@ export function validateBookReturnedEvent(payload: BookReturnedEventPayload): Va
   const countsForUniqueBook = holdDurationMs >= ONE_HOUR_MS && !isDamaged;
 
   const genres = String(payload.categories || '')
-    .split(',')
+    .split(/[,;|]+/)
     .map((g) => g.trim())
     .filter(Boolean);
 
@@ -70,10 +70,10 @@ export function validateBookReturnedEvent(payload: BookReturnedEventPayload): Va
   };
 }
 
-/** Kiểm tra phiên đọc đêm hợp lệ: khung giờ 20:00–05:00 (GMT+7) và thời lượng >= 300s. */
+/** Kiểm tra phiên đọc/tương tác buổi chiều tối hợp lệ: khung giờ 17:00–23:59 (GMT+7) và thời lượng >= 60s. */
 export function validateNightReadingSession(payload: ReadingSessionEventPayload): { valid: boolean; reason?: string } {
-  if (!payload.durationSec || payload.durationSec < 300) {
-    return { valid: false, reason: 'Session duration under 300 seconds' };
+  if (!payload.durationSec || payload.durationSec < 60) {
+    return { valid: false, reason: 'Session duration under 60 seconds' };
   }
   const started = new Date(payload.startedAt);
   if (Number.isNaN(started.getTime())) {
@@ -81,9 +81,9 @@ export function validateNightReadingSession(payload: ReadingSessionEventPayload)
   }
   // Convert to Asia/Ho_Chi_Minh (UTC+7)
   const vnHour = (started.getUTCHours() + 7) % 24;
-  const isNightHour = vnHour >= 20 || vnHour < 5;
-  if (!isNightHour) {
-    return { valid: false, reason: `Hour ${vnHour} is outside night reading window (20:00-05:00)` };
+  const isEveningHour = vnHour >= 17 && vnHour <= 23;
+  if (!isEveningHour) {
+    return { valid: false, reason: `Hour ${vnHour} is outside evening reading window (17:00-23:59)` };
   }
   return { valid: true };
 }
