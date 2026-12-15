@@ -46,6 +46,12 @@ export function registerProxyRoutes(app: Express): RealtimeProxies {
     pathRewrite: stripApiPrefixFromOriginalPath,
   }));
 
+  app.use('/api/achievements', createProxyMiddleware({
+    target: config.services.borrowService,
+    changeOrigin: true,
+    pathRewrite: stripApiPrefixFromOriginalPath,
+  }));
+
   app.use('/api/patrons/login', authLimiter, createProxyMiddleware({
     target: config.services.userService,
     changeOrigin: true,

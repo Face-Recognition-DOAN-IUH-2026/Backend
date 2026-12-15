@@ -13,8 +13,10 @@ import waitlistRoutes from './routes/waitlist.routes';
 import adminSettingsRoutes from './routes/admin-settings.routes';
 import paymentRoutes from './routes/payment.routes';
 import sepayRoutes from './routes/sepay.routes';
+import achievementRoutes from './routes/achievement.routes';
 import { errorHandler, setupProcessErrorHandlers } from '../../shared/error-handler';
 import { amqpClient } from './clients/AmqpClient';
+import { startAchievementOutboxWorker, stopAchievementOutboxWorker } from './achievements/AchievementOutboxService';
 
 const app = express();
 app.use(cors({ origin: config.corsOrigins, credentials: true }));
@@ -34,6 +36,7 @@ app.use('/borrow', bookRoutes);
 app.use('/borrow', staffRoutes);
 app.use('/library', libraryRoutes);
 app.use('/borrow/admin', adminSettingsRoutes);
+app.use('/achievements', achievementRoutes);
 
 app.get('/healthz', (_req, res) => {
   res.json({ status: 'ok', service: config.serviceName });
@@ -56,12 +59,14 @@ async function start() {
     await AppDataSource.initialize();
     setupProcessErrorHandlers();
     await amqpClient.connect().catch((e: any) => console.error('[AMQP] Init failed:', e.message));
+    startAchievementOutboxWorker();
     const server = app.listen(config.port, '0.0.0.0', () => {
       console.log(`Borrow service running on port ${config.port}`);
     });
 
     const shutdown = async () => {
       console.log('SIGTERM received, shutting down gracefully');
+      stopAchievementOutboxWorker();
       server.close(async () => {
         await AppDataSource.destroy();
         console.log('Database connections closed');

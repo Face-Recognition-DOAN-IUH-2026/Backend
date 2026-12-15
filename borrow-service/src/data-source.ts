@@ -10,6 +10,13 @@ import { Waitlist } from './entities/Waitlist';
 import { SystemConfig } from './entities/SystemConfig';
 import { PaymentOrder } from './entities/PaymentOrder';
 import { VietqrCallback } from './entities/VietqrCallback';
+import { AchievementDefinition } from './entities/AchievementDefinition';
+import { UserAchievement } from './entities/UserAchievement';
+import { AchievementEvent } from './entities/AchievementEvent';
+import { AchievementUnlock } from './entities/AchievementUnlock';
+import { AchievementNotification } from './entities/AchievementNotification';
+import { AchievementOutbox } from './entities/AchievementOutbox';
+import { UserReadingSession } from './entities/UserReadingSession';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -28,6 +35,13 @@ export const AppDataSource = new DataSource({
     SystemConfig,
     PaymentOrder,
     VietqrCallback,
+    AchievementDefinition,
+    UserAchievement,
+    AchievementEvent,
+    AchievementUnlock,
+    AchievementNotification,
+    AchievementOutbox,
+    UserReadingSession,
   ],
   synchronize: process.env.NODE_ENV === 'development',
   // When running from source (ts-node) load the TypeScript migrations; when running
