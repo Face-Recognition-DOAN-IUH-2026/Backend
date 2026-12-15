@@ -6,6 +6,7 @@ import { publishEvent } from '../../utils/eventPublisher';
 import { finalizeReturnFees } from '../../services/returnFinalizer';
 import { publishFineIncurred } from '../../utils/fineEvents';
 import { configService } from '../../services/ConfigService';
+import { borrowTrustService } from '../../services/BorrowTrustService';
 import { DEFAULT_CONDITION, assessCopyBorrowability, markCopyAsBorrowed } from '../../constants/copy';
 
 const router = Router();
@@ -230,9 +231,19 @@ router.post('/create', async (req: Request, res: Response) => {
     }
 
     const activeCount = await repo.countActiveBorrows(patronId);
-    const limits = await configService.getBorrowLimits();
-    if (activeCount + bookIds.length > limits.maxBorrowBooks) {
-      res.status(409).json({ success: false, detail: `Exceeds max borrow limit (${limits.maxBorrowBooks})` });
+    const [limits, trustAssessment] = await Promise.all([
+      configService.getBorrowLimits(),
+      borrowTrustService.assessPatron(patronId).catch(() => null),
+    ]);
+    const effectiveMaxBooks = trustAssessment ? trustAssessment.recommended_max_books : limits.maxBorrowBooks;
+    if (activeCount + bookIds.length > effectiveMaxBooks) {
+      res.status(409).json({
+        success: false,
+        detail:
+          trustAssessment && effectiveMaxBooks < limits.maxBorrowBooks
+            ? `Trust score (${trustAssessment.trust_score}/100) limits max concurrent borrows to ${effectiveMaxBooks}`
+            : `Exceeds max borrow limit (${limits.maxBorrowBooks})`,
+      });
       return;
     }
 
