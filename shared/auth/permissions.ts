@@ -77,6 +77,7 @@ export const ALL_ROUTES = [
   { path: '/ai-assistant', label: 'Trợ lý AI' },
   { path: '/knowledge-base', label: 'Kho tri thức RAG (AI)' },
   { path: '/enroll', label: 'Đăng ký khuôn mặt' },
+  { path: '/patron-enroll', label: 'Độc giả tự đăng ký khuôn mặt' },
   { path: '/verify', label: 'Xác thực khuôn mặt' },
   { path: '/identify', label: 'Nhận diện' },
   { path: '/library/vr-tour', label: 'Tham quan 3D' },
@@ -153,8 +154,8 @@ export const DEFAULT_ROLE_CONFIGS: Record<string, RolePermissionConfig> = {
   patron: {
     role: 'patron',
     label: 'Bạn đọc (Sinh viên/Giảng viên)',
-    description: 'Chỉ xem sách, mượn sách trực tuyến và dùng trợ lý AI',
-    allowedPages: ['/dashboard', '/books', '/borrow'],
+    description: 'Chỉ tự đăng ký khuôn mặt trên Web',
+    allowedPages: ['/patron-enroll'],
     crud: {
       books: { create: false, read: true, update: false, delete: false, approve: false, print: false },
       patrons: fullCrud(false),
