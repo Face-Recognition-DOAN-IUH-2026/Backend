@@ -59,7 +59,6 @@ export async function processBookReturnedEvent(payload: BookReturnedEventPayload
   const defs = await AppDataSource.getRepository(AchievementDefinition).find({ where: { isActive: true } });
 
   for (const def of defs) {
-    if (def.code === 'NIGHT_READER') continue;
     const perBadgeEventId = `${payload.eventId}:${def.code}`;
 
     await withOptimisticRetry(async () => {

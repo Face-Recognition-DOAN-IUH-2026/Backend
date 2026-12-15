@@ -44,7 +44,7 @@ export interface ReadingSessionEventPayload {
 }
 
 export interface RecommendedAction {
-  type: 'RETURN_OVERDUE' | 'RETURN_DUE_SOON' | 'CONTINUE_FEATURED_ACHIEVEMENT';
+  type: 'RETURN_OVERDUE' | 'RETURN_DUE_SOON' | 'PROTECT_TRUST' | 'CONTINUE_FEATURED_ACHIEVEMENT';
   priority: 'HIGH' | 'MEDIUM' | 'NORMAL';
   message: string;
   achievementCode?: string;

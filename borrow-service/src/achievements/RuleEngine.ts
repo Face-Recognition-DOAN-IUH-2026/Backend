@@ -179,6 +179,25 @@ export function evaluateBookReturnForAchievement(
       break;
     }
 
+    case 'NIGHT_READER': {
+      if (validated.isOnTime) {
+        const retDate = new Date(payload.returnAt);
+        const vnDate = new Date(retDate.getTime() + 7 * 60 * 60 * 1000);
+        const vnHour = vnDate.getUTCHours();
+        if (vnHour >= 17 && vnHour <= 23) {
+          const dayKey = vnDate.toISOString().slice(0, 10);
+          const dates: string[] = Array.isArray(metadata.evening_dates) ? [...metadata.evening_dates] : [];
+          if (!dates.includes(dayKey)) {
+            dates.push(dayKey);
+            metadata.evening_dates = dates;
+            nextValue += 1;
+            lastQualifiedAt = now;
+          }
+        }
+      }
+      break;
+    }
+
     default:
       break;
   }

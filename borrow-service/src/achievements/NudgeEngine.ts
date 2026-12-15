@@ -50,6 +50,14 @@ export function computeRecommendedAction(
     };
   }
 
+  if (trust.trust_level !== 'good') {
+    return {
+      type: 'PROTECT_TRUST',
+      priority: 'MEDIUM',
+      message: `Điểm uy tín hiện ở mức ${trust.trust_label} (${trust.trust_score}đ). Hãy mượn và trả sách đúng hạn để khôi phục uy tín về vùng Tốt.`,
+    };
+  }
+
   if (featured) {
     const remaining = Math.max(1, featured.targetValue - featured.currentValue);
     return {

@@ -207,23 +207,45 @@ describe('Achievement System v2.0 Engines', () => {
     expect(action.priority).toBe('HIGH');
   });
 
-  it('validates night reading session window (20:00-05:00 VN) and minimum 300s duration', () => {
-    const validNight = validateNightReadingSession({
+  it('validates evening/night activity window (17:00-23:59 VN) and minimum 60s duration', () => {
+    const validEvening = validateNightReadingSession({
       eventId: 'rs1',
       userId: 'u1',
       sessionDate: '2026-12-15',
-      startedAt: '2026-12-15T15:00:00Z', // 22:00 VN
-      durationSec: 420,
+      startedAt: '2026-12-15T12:00:00Z', // 19:00 VN
+      durationSec: 120,
     });
-    expect(validNight.valid).toBe(true);
+    expect(validEvening.valid).toBe(true);
 
-    const invalidDay = validateNightReadingSession({
+    const invalidMorning = validateNightReadingSession({
       eventId: 'rs2',
       userId: 'u1',
       sessionDate: '2026-12-15',
-      startedAt: '2026-12-15T05:00:00Z', // 12:00 VN
-      durationSec: 420,
+      startedAt: '2026-12-15T03:00:00Z', // 10:00 VN
+      durationSec: 120,
     });
-    expect(invalidDay.valid).toBe(false);
+    expect(invalidMorning.valid).toBe(false);
+  });
+
+  it('returns PROTECT_TRUST action when overdue_borrows is 0 but trust_level is restricted', () => {
+    const action = computeRecommendedAction(
+      makeTrust({
+        trust_score: 32,
+        trust_level: 'restricted',
+        trust_label: 'Cảnh báo cao',
+        stats: {
+          total_returned: 3,
+          late_returned: 2,
+          late_rate_pct: 67,
+          consecutive_on_time: 0,
+          active_borrows: 0,
+          overdue_borrows: 0,
+          due_soon_borrows: 0,
+        },
+      }),
+      { code: 'TRUST_GUARDIAN', name: 'Hộ Vệ Uy Tín', currentValue: 0, targetValue: 5 },
+    );
+    expect(action.type).toBe('PROTECT_TRUST');
+    expect(action.priority).toBe('MEDIUM');
   });
 });
